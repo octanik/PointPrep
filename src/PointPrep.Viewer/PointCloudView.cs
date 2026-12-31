@@ -19,7 +19,7 @@ namespace PointPrep.Viewer;
 public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
 {
     private const double GripSize = 11, GripHit = 13, DragThreshold = 4;
-    private static readonly Vector3[] AxisColors = [new(1, 0.38f, 0.38f), new(0.4f, 0.9f, 0.4f), new(0.4f, 0.62f, 1)];
+    private static readonly Vector3[] AxisColors = [new(1, 0.4f, 0.35f), new(0.2f, 0.85f, 0.54f), new(0.43f, 0.66f, 1)];
     private static readonly Vector3 MoveColor = new(0.95f, 0.95f, 0.95f), HoverColor = new(1, 0.88f, 0.35f), HotColor = new(1, 0.55f, 0.1f);
 
     // Missing from Avalonia's GlConsts.
@@ -392,7 +392,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         if (_fitPending) Fit();
         double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         gl.Viewport(0, 0, (int)(Bounds.Width * scaling), (int)(Bounds.Height * scaling));
-        gl.ClearColor(0.12f, 0.14f, 0.17f, 1);
+        gl.ClearColor(0.067f, 0.078f, 0.106f, 1);
         gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         gl.BindVertexArray(_vertexArray);
         if (_positionsDirty && _cloud != null)

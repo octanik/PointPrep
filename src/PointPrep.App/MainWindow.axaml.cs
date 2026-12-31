@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -34,6 +35,22 @@ public partial class MainWindow : Window
         });
         // Before the controls: a focused button would take Enter, a number field would take the letters.
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        MakeRoomForWindowButtons();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsExtendedIntoWindowDecorationsProperty || change.Property == WindowStateProperty) MakeRoomForWindowButtons();
+    }
+
+    /// <summary>The buttons of the window are drawn over the header: on the left in macOS, elsewhere on the right.</summary>
+    private void MakeRoomForWindowButtons()
+    {
+        if (HeaderTools == null) return; // still being created
+        bool shown = IsExtendedIntoWindowDecorations && WindowState != WindowState.FullScreen, mac = OperatingSystem.IsMacOS();
+        HeaderActions.Margin = shown && mac ? new(70, 0, 0, 0) : default;
+        HeaderTools.Margin = shown && !mac ? new(0, 0, 130, 0) : default;
     }
 
     private MainViewModel Vm => (MainViewModel)DataContext!;

@@ -3,6 +3,6 @@
              x:Class="PointPrep.App.App"
              RequestedThemeVariant="Dark">
   <Application.Styles>
-    <FluentTheme />
+    <StyleInclude Source="avares://PointPrep/Themes/Theme.axaml" />
   </Application.Styles>
 </Application>

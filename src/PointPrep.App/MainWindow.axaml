@@ -6,17 +6,23 @@
         x:Class="PointPrep.App.MainWindow"
         x:DataType="app:MainViewModel"
         Title="{Binding Title}" Width="1400" Height="860" MinWidth="820" MinHeight="560"
-        Background="#181B20">
+        WindowDecorations="Full" ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44"
+        Background="{DynamicResource AppBackground}" Foreground="{DynamicResource TextBrush}" FontSize="13">
+  <Window.WindowDecorationsTheme>
+    <!-- The buttons of the window as they are; the title is in the header. -->
+    <ControlTheme TargetType="WindowDrawnDecorations" BasedOn="{StaticResource {x:Type WindowDrawnDecorations}}">
+      <ControlTheme.Resources>
+        <x:Double x:Key="CaptionButtonHeight">44</x:Double>
+      </ControlTheme.Resources>
+      <Style Selector="^ /template/ Panel#PART_TitleTextPanel">
+        <Setter Property="Opacity" Value="0" />
+      </Style>
+      <Style Selector="^ /template/ Button#PART_FullScreenButton">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </ControlTheme>
+  </Window.WindowDecorationsTheme>
   <Window.Styles>
-    <Style Selector="TextBlock.header">
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Margin" Value="0,18,0,8" />
-    </Style>
-    <Style Selector="TextBlock.muted">
-      <Setter Property="Opacity" Value="0.7" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
     <Style Selector="NumericUpDown">
       <Setter Property="FormatString" Value="F0" />
       <Setter Property="Increment" Value="10" />
@@ -40,63 +46,80 @@
   </Window.Styles>
 
   <DockPanel>
-    <!-- Toolbar -->
-    <Border DockPanel.Dock="Top" Background="#14171B" Padding="10,8">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Click="OnLanguage" Content="{Binding [Language.Other], Source={x:Static loc:Localizer.Instance}}" />
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Button Classes="accent" Click="OnOpen" IsEnabled="{Binding IsIdle}"
-                  Content="{Binding [Open], Source={x:Static loc:Localizer.Instance}}"
-                  ToolTip.Tip="{Binding [Open.Tip], Source={x:Static loc:Localizer.Instance}}" />
-          <ComboBox x:Name="SourceBox" SelectedIndex="{Binding SourceIndex}" IsEnabled="{Binding IsIdle}" Width="205" Margin="0,0,14,0"
+    <!-- Header: also the title bar of the window -->
+    <Border DockPanel.Dock="Top" Height="44" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+            WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="10,0">
+        <StackPanel x:Name="HeaderActions" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" WindowDecorationProperties.ElementRole="User">
+          <Path Classes="icon" Data="{StaticResource IconApp}" Stroke="{DynamicResource AccentLine}" Margin="4,0,6,0" ToolTip.Tip="PointPrep" />
+          <Button Classes="accent" Click="OnOpen" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{Binding [Open.Tip], Source={x:Static loc:Localizer.Instance}}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon" Data="{StaticResource IconOpen}" />
+              <TextBlock Text="{Binding [Open], Source={x:Static loc:Localizer.Instance}}" />
+            </StackPanel>
+          </Button>
+          <ComboBox x:Name="SourceBox" SelectedIndex="{Binding SourceIndex}" IsEnabled="{Binding IsIdle}" Width="200"
                     ToolTip.Tip="{Binding [Source.Tip], Source={x:Static loc:Localizer.Instance}}">
             <ComboBoxItem Content="{Binding [Source.Raw], Source={x:Static loc:Localizer.Instance}}" />
             <ComboBoxItem Content="{Binding [Source.Scanner], Source={x:Static loc:Localizer.Instance}}" />
           </ComboBox>
-          <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding HasScan}">
-            <ToggleButton IsChecked="{Binding IsMeasuring}" IsEnabled="{Binding IsIdle}" Content="{Binding [Measure.Button], Source={x:Static loc:Localizer.Instance}}" Margin="0,0,14,0"
-                          ToolTip.Tip="{Binding [Measure.Button.Tip], Source={x:Static loc:Localizer.Instance}}" />
-            <Button Click="OnFit" Content="{Binding [View.Fit], Source={x:Static loc:Localizer.Instance}}"
-                    ToolTip.Tip="{Binding [View.Fit.Tip], Source={x:Static loc:Localizer.Instance}}" />
-            <Button Click="OnTop" Content="{Binding [View.Top], Source={x:Static loc:Localizer.Instance}}" />
-            <Button Click="OnFront" Content="{Binding [View.Front], Source={x:Static loc:Localizer.Instance}}" />
-            <Button Click="OnRight" Content="{Binding [View.Right], Source={x:Static loc:Localizer.Instance}}" />
-            <ToggleButton x:Name="Ortho" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
-                          ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />
-          </StackPanel>
+          <Border Classes="separator" Margin="4,0" />
+          <Panel IsEnabled="{Binding HasScan}">
+            <ToggleButton Classes="ghost" IsChecked="{Binding IsMeasuring}" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{Binding [Measure.Button.Tip], Source={x:Static loc:Localizer.Instance}}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon" Data="{StaticResource IconMeasure}" />
+                <TextBlock Text="{Binding [Measure.Button], Source={x:Static loc:Localizer.Instance}}" />
+              </StackPanel>
+            </ToggleButton>
+          </Panel>
         </StackPanel>
-      </DockPanel>
+        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                   VerticalAlignment="Center" IsHitTestVisible="False" />
+        <Button x:Name="HeaderTools" Grid.Column="2" Classes="ghost" Click="OnLanguage" VerticalAlignment="Center" WindowDecorationProperties.ElementRole="User">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+            <TextBlock Text="{Binding [Language.Other], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
+        </Button>
+      </Grid>
     </Border>
 
     <!-- Status -->
-    <Border DockPanel.Dock="Bottom" Background="#14171B" Padding="10,6">
+    <Border DockPanel.Dock="Bottom" MinHeight="30" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,0">
       <DockPanel>
-        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Width="160" />
-        <Panel>
-          <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsError}" />
-          <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsError}" Foreground="#FF8A7A" />
+        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Width="160" Foreground="{DynamicResource AccentLine}" />
+        <Panel VerticalAlignment="Center">
+          <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsError}" Foreground="{DynamicResource SecondaryTextBrush}" />
+          <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding IsError}" Foreground="{DynamicResource ErrorBrush}" />
         </Panel>
       </DockPanel>
     </Border>
 
     <!-- Side panel -->
-    <Border DockPanel.Dock="Right" Width="310" Background="#1E2228" IsVisible="{Binding HasScan}">
+    <Border DockPanel.Dock="Right" Width="310" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0" IsVisible="{Binding HasScan}">
       <ScrollViewer>
-        <StackPanel Classes="panel" Margin="16,0,16,16" IsEnabled="{Binding IsIdle}">
-          <TextBlock Classes="header" Text="{Binding [Stations], Source={x:Static loc:Localizer.Instance}}" />
+        <StackPanel Classes="panel" Margin="16,14,18,16" IsEnabled="{Binding IsIdle}">
+          <StackPanel Classes="section">
+            <Path Classes="icon" Data="{StaticResource IconStation}" />
+            <TextBlock Text="{Binding [Stations], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding Stations}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="app:StationRow">
                 <DockPanel Margin="0,2">
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding Points}" Opacity="0.7" />
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Points}" Foreground="{DynamicResource MutedTextBrush}" />
                   <TextBlock Text="{Binding Name}" />
                 </DockPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="#F2A93B" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" />
+          <TextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0" />
 
-          <TextBlock Classes="header" Text="{Binding [Display], Source={x:Static loc:Localizer.Instance}}" />
+          <Border Classes="divider" />
+          <StackPanel Classes="section">
+            <Path Classes="icon" Data="{StaticResource IconDisplay}" />
+            <TextBlock Text="{Binding [Display], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
           <ComboBox x:Name="ColorBox" SelectedIndex="{Binding ColorModeIndex}">
             <ComboBoxItem Content="{Binding [Color.Photo], Source={x:Static loc:Localizer.Instance}}" />
             <ComboBoxItem Content="{Binding [Color.Intensity], Source={x:Static loc:Localizer.Instance}}" />
@@ -104,10 +127,14 @@
           </ComboBox>
           <DockPanel Margin="0,6,0,0">
             <TextBlock Text="{Binding [PointSize], Source={x:Static loc:Localizer.Instance}}" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <Slider x:Name="PointSize" Minimum="1" Maximum="8" Value="2" />
+            <Slider x:Name="PointSize" Margin="0,-8" Minimum="1" Maximum="8" Value="2" />
           </DockPanel>
 
-          <TextBlock Classes="header" Text="{Binding [Measure], Source={x:Static loc:Localizer.Instance}}" />
+          <Border Classes="divider" />
+          <StackPanel Classes="section">
+            <Path Classes="icon" Data="{StaticResource IconMeasure}" />
+            <TextBlock Text="{Binding [Measure], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
           <Grid ColumnDefinitions="*,*,*" Margin="-3,0">
             <ToggleButton IsChecked="{Binding MeasureAcross}" Content="{Binding [Measure.Across], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="{Binding [Measure.Across.Tip], Source={x:Static loc:Localizer.Instance}}" />
             <ToggleButton Grid.Column="1" IsChecked="{Binding MeasureSurfaces}" Content="{Binding [Measure.Surfaces], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="{Binding [Measure.Surfaces.Tip], Source={x:Static loc:Localizer.Instance}}" />
@@ -118,9 +145,11 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="app:MeasureRow">
                   <DockPanel Margin="0,2">
-                    <Button DockPanel.Dock="Right" Click="OnRemoveMeasurement" Content="✕" Width="30" Padding="0,4" HorizontalContentAlignment="Center" VerticalAlignment="Top" ToolTip.Tip="{Binding [Measure.Remove], Source={x:Static loc:Localizer.Instance}}" />
+                    <Button DockPanel.Dock="Right" Classes="ghost" Click="OnRemoveMeasurement" Width="32" Padding="0" VerticalAlignment="Top" ToolTip.Tip="{Binding [Measure.Remove], Source={x:Static loc:Localizer.Instance}}">
+                      <Path Classes="icon" Data="{StaticResource IconRemove}" />
+                    </Button>
                     <StackPanel>
-                      <TextBlock Text="{Binding Text}" FontWeight="SemiBold" Foreground="#FFD640" />
+                      <TextBlock Text="{Binding Text}" FontWeight="SemiBold" Foreground="{DynamicResource MeasureBrush}" />
                       <TextBlock Classes="muted" Text="{Binding Details}" />
                     </StackPanel>
                   </DockPanel>
@@ -130,7 +159,11 @@
             <Button Click="OnClearMeasurements" Margin="0,4,0,0" Content="{Binding [Measure.Clear], Source={x:Static loc:Localizer.Instance}}" />
           </StackPanel>
 
-          <TextBlock Classes="header" Text="{Binding [Frame], Source={x:Static loc:Localizer.Instance}}" />
+          <Border Classes="divider" />
+          <StackPanel Classes="section">
+            <Path Classes="icon" Data="{StaticResource IconAxes}" />
+            <TextBlock Text="{Binding [Frame], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
           <Button Click="OnStraighten" Content="{Binding [Frame.Auto], Source={x:Static loc:Localizer.Instance}}"
                   ToolTip.Tip="{Binding [Frame.Auto.Tip], Source={x:Static loc:Localizer.Instance}}" />
           <Grid ColumnDefinitions="*,*,*" Margin="-3,6,-3,0">
@@ -155,20 +188,24 @@
             <Button Grid.Column="1" Click="OnResetFrame" IsEnabled="{Binding IsFrameChanged}" Content="{Binding [Frame.Reset], Source={x:Static loc:Localizer.Instance}}" />
           </Grid>
 
-          <TextBlock Classes="header" Text="{Binding [Crop], Source={x:Static loc:Localizer.Instance}}" />
+          <Border Classes="divider" />
+          <StackPanel Classes="section">
+            <Path Classes="icon" Data="{StaticResource IconCrop}" />
+            <TextBlock Text="{Binding [Crop], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
           <Button Click="OnCrop" Content="{Binding CropButton}" ToolTip.Tip="{Binding [Crop.Tip], Source={x:Static loc:Localizer.Instance}}" />
           <StackPanel IsVisible="{Binding IsCropEditing}" Margin="0,8,0,0">
             <TextBlock Classes="muted" Text="{Binding [Crop.Help], Source={x:Static loc:Localizer.Instance}}" />
             <Grid ColumnDefinitions="18,*,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,8,0,0">
               <TextBlock Grid.Column="1" Classes="muted" Margin="4,0" Text="{Binding [Crop.Min], Source={x:Static loc:Localizer.Instance}}" />
               <TextBlock Grid.Column="2" Classes="muted" Margin="4,0" Text="{Binding [Crop.Max], Source={x:Static loc:Localizer.Instance}}" />
-              <TextBlock Grid.Row="1" Text="X" Foreground="#FF6161" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="1" Text="X" FontWeight="SemiBold" Foreground="{DynamicResource AxisXBrush}" VerticalAlignment="Center" />
               <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding MinX}" />
               <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding MaxX}" />
-              <TextBlock Grid.Row="2" Text="Y" Foreground="#66E666" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="2" Text="Y" FontWeight="SemiBold" Foreground="{DynamicResource AxisYBrush}" VerticalAlignment="Center" />
               <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding MinY}" />
               <NumericUpDown Grid.Row="2" Grid.Column="2" Value="{Binding MaxY}" />
-              <TextBlock Grid.Row="3" Text="Z" Foreground="#669EFF" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="3" Text="Z" FontWeight="SemiBold" Foreground="{DynamicResource AxisZBrush}" VerticalAlignment="Center" />
               <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MinZ}" />
               <NumericUpDown Grid.Row="3" Grid.Column="2" Value="{Binding MaxZ}" />
             </Grid>
@@ -179,7 +216,11 @@
             <Button Click="OnRemoveCrop" Margin="0,8,0,0" Content="{Binding [Crop.Remove], Source={x:Static loc:Localizer.Instance}}" />
           </StackPanel>
 
-          <TextBlock Classes="header" Text="{Binding [Export], Source={x:Static loc:Localizer.Instance}}" />
+          <Border Classes="divider" />
+          <StackPanel Classes="section">
+            <Path Classes="icon" Data="{StaticResource IconExport}" />
+            <TextBlock Text="{Binding [Export], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
           <ComboBox x:Name="LayoutBox" SelectedIndex="{Binding ExportLayout}">
             <ComboBoxItem Content="{Binding [Export.PerStation], Source={x:Static loc:Localizer.Instance}}" />
             <ComboBoxItem Content="{Binding [Export.Merged], Source={x:Static loc:Localizer.Instance}}" />
@@ -194,8 +235,26 @@
     <Panel>
       <viewer:PointCloudView x:Name="View" />
       <viewer:MeasureOverlay x:Name="Measures" />
+      <!-- View -->
+      <Border Classes="card" IsVisible="{Binding HasScan}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="3">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Classes="ghost" Click="OnFit" ToolTip.Tip="{Binding [View.Fit.Tip], Source={x:Static loc:Localizer.Instance}}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon" Data="{StaticResource IconFit}" />
+              <TextBlock Text="{Binding [View.Fit], Source={x:Static loc:Localizer.Instance}}" />
+            </StackPanel>
+          </Button>
+          <Border Classes="separator" Margin="3,0" />
+          <Button Classes="ghost" Click="OnTop" Content="{Binding [View.Top], Source={x:Static loc:Localizer.Instance}}" />
+          <Button Classes="ghost" Click="OnFront" Content="{Binding [View.Front], Source={x:Static loc:Localizer.Instance}}" />
+          <Button Classes="ghost" Click="OnRight" Content="{Binding [View.Right], Source={x:Static loc:Localizer.Instance}}" />
+          <Border Classes="separator" Margin="3,0" />
+          <ToggleButton x:Name="Ortho" Classes="ghost" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
+                        ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />
+        </StackPanel>
+      </Border>
       <TextBlock IsVisible="{Binding IsEmpty}" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
-                 FontSize="18" Opacity="0.6" Text="{Binding [Empty], Source={x:Static loc:Localizer.Instance}}" />
+                 FontSize="18" Foreground="{DynamicResource MutedTextBrush}" Text="{Binding [Empty], Source={x:Static loc:Localizer.Instance}}" />
     </Panel>
   </DockPanel>
 </Window>
