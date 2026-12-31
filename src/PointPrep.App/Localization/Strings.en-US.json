@@ -87,5 +87,9 @@
   "Error.Straighten": "Could not straighten: {0}",
   "Error.NotFlat": "The place is not flat. Click the middle of a flat surface.",
   "Error.NotLevel": "The surface is too steep for a floor. Click a level surface.",
-  "Error.NotWall": "The surface is level. Click a wall."
+  "Error.NotWall": "The surface is level. Click a wall.",
+  "Source.Tip": "The cloud computed from the raw data has more points, less noise and also the surfaces closer than 0.5 metres. Opening takes longer.",
+  "Source.Raw": "From the raw data (accurate)",
+  "Source.Scanner": "Made by the scanner (quick)",
+  "Warning.NoRawData": "The raw data of station {0} cannot be used: the points made by the scanner are shown."
 }

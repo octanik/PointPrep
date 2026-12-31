@@ -38,7 +38,7 @@ public static class Colorizer
         {
             var cloud = stations[s].Cloud;
             var index = Enumerable.Range(0, cloud.Count).Where(i => sources[s][i] == Source.Photo).ToArray();
-            return (Index: index, Tree: new KdTree(index.SelectMany(i => cloud.Xyz[(3 * i)..(3 * i + 3)]).ToArray()));
+            return (Index: index, Tree: new KdTree(Pick(cloud.Xyz, index)));
         }).ToArray();
 
         var result = new ColorStatistics[stations.Count];
@@ -72,6 +72,13 @@ public static class Colorizer
             result[s] = new(cloud.Count - borrowed - estimated - grey, borrowed, estimated, grey);
         }
         return result;
+    }
+
+    private static float[] Pick(float[] xyz, int[] index)
+    {
+        var picked = new float[3 * index.Length];
+        for (int k = 0; k < index.Length; k++) Array.Copy(xyz, 3 * index[k], picked, 3 * k, 3);
+        return picked;
     }
 
     private static void Store(byte[] rgb, int i, Vec3 c) =>

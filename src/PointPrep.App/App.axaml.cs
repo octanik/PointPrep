@@ -12,10 +12,11 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        Localizer.Instance.Language = AppSettings.Load().Language ?? Localizer.DefaultFor(CultureInfo.CurrentUICulture);
+        var settings = AppSettings.Load();
+        Localizer.Instance.Language = settings.Language ?? Localizer.DefaultFor(CultureInfo.CurrentUICulture);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow { DataContext = new MainViewModel() };
+            var window = new MainWindow { DataContext = new MainViewModel { SourceIndex = settings.ScannerPoints ? 1 : 0 } };
             desktop.MainWindow = window;
             // PointPrep.exe <project folder>
             if (desktop.Args is [var folder, ..]) window.Opened += async (_, _) => await window.OpenFolderAsync(folder);

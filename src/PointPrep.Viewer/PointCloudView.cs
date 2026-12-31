@@ -43,12 +43,14 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     /// <summary>A point was clicked while <see cref="Picking"/>: its index in the cloud.</summary>
     public event Action<int>? PointPicked;
 
+    /// <param name="keepView">Look at the same place as before instead of the whole cloud.</param>
     /// <param name="colors">RGBA, 4 bytes per point.</param>
-    public void SetCloud(PointCloud cloud, byte[] colors)
+    public void SetCloud(PointCloud cloud, byte[] colors, bool keepView = false)
     {
         SetColors(colors, cloud.Count);
         SetPositions(cloud);
-        Fit();
+        if (keepView) RequestNextFrameRendering();
+        else Fit();
     }
 
     /// <summary>The same points in the same order, moved by <paramref name="change"/>. The view keeps its place in the scene.</summary>

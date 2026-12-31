@@ -47,7 +47,33 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool HasWarnings => Warnings.Length > 0;
 
     /// <summary>False when the folder could not be opened; the previous scan stays then.</summary>
-    public async Task<bool> OpenAsync(string folder)
+    public Task<bool> OpenAsync(string folder) => LoadAsync(folder, _source, keep: false);
+
+    private PointSource _source = PointSource.Raw;
+    /// <summary>0 = computed from the raw data, 1 = the points of the scanner. An open project must be reloaded after a change.</summary>
+    public int SourceIndex
+    {
+        get => _source == PointSource.Raw ? 0 : 1;
+        set
+        {
+            if (value < 0 || value == SourceIndex || IsBusy) return; // a combo box reports -1 while its items change
+            _source = value == 0 ? PointSource.Raw : PointSource.Filtered;
+            Changed();
+        }
+    }
+
+    /// <summary>Reads the open project again with the chosen points. Orientation, origin and crop stay.</summary>
+    public async Task<bool> ReloadAsync()
+    {
+        if (!CanExport) return false;
+        var previous = Scan!.Project.Source;
+        if (await LoadAsync(Scan.Project.Folder, _source, keep: true)) return true;
+        _source = previous;
+        Changed(nameof(SourceIndex));
+        return false;
+    }
+
+    private async Task<bool> LoadAsync(string folder, PointSource source, bool keep)
     {
         if (IsBusy) return false;
         if (!ScanProject.IsProject(folder))
@@ -56,18 +82,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return false;
         }
         Begin("Status.Reading");
+        var frame = Frame;
         var stages = new Progress<ScanStage>(s => { if (IsBusy) SetStatus($"Status.{s}"); });
         try
         {
             var (scan, cloud) = await Task.Run(() =>
             {
-                var s = ScanExporter.Process(ScanProject.Open(folder), new ExportOptions(), _ => { }, ((IProgress<ScanStage>)stages).Report);
-                return (s, s.Merged());
+                var s = ScanExporter.Process(ScanProject.Open(folder, source), new ExportOptions(), _ => { }, ((IProgress<ScanStage>)stages).Report);
+                return (s, (keep ? s.Moved(frame) : s).Merged());
             });
             (Scan, Cloud) = (scan, cloud);
-            (Crop, _cropBox) = (CropState.Off, default);
-            ForgetFrame();
-            _colorMode = cloud.Rgb != null ? ColorMode.Photo : ColorMode.Intensity;
+            if (!keep)
+            {
+                (Crop, _cropBox) = (CropState.Off, default);
+                ForgetFrame();
+                _colorMode = cloud.Rgb != null ? ColorMode.Photo : ColorMode.Intensity;
+            }
             End("Status.Opened", scan.Project.Name, cloud.Count, scan.Project.Stations.Count);
             return true;
         }

@@ -13,7 +13,18 @@ public sealed record Photo(string Path, string Camera, double Angle);
 /// <param name="Placement">Station frame to the frame of the first station, as aligned by the scanner.</param>
 public sealed record Station(int Number, PointCloud Cloud, RigidTransform Placement, IReadOnlyList<Photo> Photos)
 {
+    /// <summary>Why the raw data could not be used although it was asked for; null when all is well.</summary>
+    public string? RawProblem { get; init; }
+
     public string Name => $"Station {Number}";
+}
+
+public enum PointSource
+{
+    /// <summary>The points as the scanner thinned them: nothing closer than 0.5 m.</summary>
+    Filtered,
+    /// <summary>Computed from the raw data: more points, less noise, and near surfaces too.</summary>
+    Raw,
 }
 
 /// <summary>
@@ -25,19 +36,24 @@ public sealed partial class ScanProject
     /// <summary>The scanner stores Y down; here Z is up: (x, y, z) → (x, z, −y).</summary>
     private static readonly RigidTransform ToZUp = new(new(1, 0, 0), new(0, 0, 1), new(0, -1, 0), Vec3.Zero);
 
-    private ScanProject(string folder, IReadOnlyList<Station> stations, Calibration? calibration) =>
-        (Folder, Stations, Calibration) = (folder, stations, calibration);
+    public const double DefaultSpacing = 0.005;
+
+    private ScanProject(string folder, IReadOnlyList<Station> stations, Calibration? calibration, PointSource source) =>
+        (Folder, Stations, Calibration, Source) = (folder, stations, calibration, source);
 
     public string Folder { get; }
     public string Name => new DirectoryInfo(Folder).Name;
     public IReadOnlyList<Station> Stations { get; }
     /// <summary>Null when calib.json is missing: the points can still be exported.</summary>
     public Calibration? Calibration { get; }
+    /// <summary>What was asked for; <see cref="Station.RawProblem"/> tells about exceptions.</summary>
+    public PointSource Source { get; }
 
     /// <summary>Whether the folder looks like a scanner project; opening it can still fail.</summary>
     public static bool IsProject(string folder) => Directory.Exists(System.IO.Path.Combine(folder, "filtered"));
 
-    public static ScanProject Open(string folder)
+    /// <param name="spacing">Distance between the points in metres when they come from the raw data.</param>
+    public static ScanProject Open(string folder, PointSource source = PointSource.Filtered, double spacing = DefaultSpacing)
     {
         folder = System.IO.Path.GetFullPath(folder);
         string filtered = System.IO.Path.Combine(folder, "filtered");
@@ -56,15 +72,39 @@ public sealed partial class ScanProject
         if (clouds.Count == 0) throw new InvalidDataException($"No station point clouds (filter1.pcd …) in '{filtered}'.");
 
         var placed = Place(clouds.Keys.ToArray(), links);
-        var stations = clouds.AsParallel().AsOrdered().Select(c =>
+        string calibrationFile = System.IO.Path.Combine(folder, "calibration", "calib.json");
+        var calibration = File.Exists(calibrationFile) ? Calibration.Read(calibrationFile) : null;
+        var stations = new List<Station>();
+        foreach (var (number, file) in clouds)
         {
-            var cloud = PcdReader.Read(c.Value);
-            if (cloud.Count == 0) throw new InvalidDataException($"Station {c.Key} has no points.");
-            return new Station(c.Key, cloud.Transformed(ToZUp), placed[c.Key], FindPhotos(folder, c.Key));
-        }).ToList();
+            // One at a time: the raw data of a station takes about a gigabyte while it is read.
+            string? problem = null;
+            var cloud = source == PointSource.Raw ? ReadRaw(folder, number, calibration, spacing, out problem) : null;
+            if (cloud == null)
+            {
+                cloud = PcdReader.Read(file).Transformed(ToZUp);
+                if (cloud.Count == 0) throw new InvalidDataException($"Station {number} has no points.");
+            }
+            stations.Add(new Station(number, cloud, placed[number], FindPhotos(folder, number)) { RawProblem = problem });
+        }
+        return new ScanProject(folder, stations, calibration, source);
+    }
 
-        string calibration = System.IO.Path.Combine(folder, "calibration", "calib.json");
-        return new ScanProject(folder, stations, File.Exists(calibration) ? Calibration.Read(calibration) : null);
+    /// <summary>Null and the reason when the raw data cannot be used: the points of the scanner take its place then.</summary>
+    private static PointCloud? ReadRaw(string folder, int station, Calibration? calibration, double spacing, out string? problem)
+    {
+        string bag = System.IO.Path.Combine(folder, $"Station{station}", $"task{station}.bag");
+        problem = !File.Exists(bag) ? $"{System.IO.Path.GetFileName(bag)} is missing"
+                : calibration?.Lidar == null ? "the calibration of the lidar is missing or damaged" : null;
+        if (problem != null) return null;
+        try
+        {
+            var cloud = SurfaceThinner.Thin(RawStation.Read(bag, calibration!.Lidar!.Value), spacing);
+            if (cloud.Count > 0) return cloud;
+            problem = "the raw data has no surfaces";
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { problem = e.Message; }
+        return null;
     }
 
     /// <summary>Chains the pairwise links to the first station.</summary>

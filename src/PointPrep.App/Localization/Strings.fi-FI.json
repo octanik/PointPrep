@@ -87,5 +87,9 @@
   "Error.Straighten": "Suoristus ei onnistunut: {0}",
   "Error.NotFlat": "Kohta ei ole tasainen. Klikkaa keskelle tasaista pintaa.",
   "Error.NotLevel": "Pinta on liian pysty lattiaksi. Klikkaa vaakasuoraa pintaa.",
-  "Error.NotWall": "Pinta on vaakasuora. Klikkaa seinää."
+  "Error.NotWall": "Pinta on vaakasuora. Klikkaa seinää.",
+  "Source.Tip": "Raakadatasta lasketussa pilvessä on enemmän pisteitä, vähemmän kohinaa ja myös alle 0,5 metrin päässä olevat pinnat. Avaaminen kestää kauemmin.",
+  "Source.Raw": "Raakadatasta (tarkka)",
+  "Source.Scanner": "Skannerin valmiit (nopea)",
+  "Warning.NoRawData": "Aseman {0} raakadataa ei voi käyttää: näkyvissä on skannerin valmis pilvi."
 }

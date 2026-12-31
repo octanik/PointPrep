@@ -51,7 +51,18 @@ public class AppTests
 
         Assert.True(await vm.OpenAsync(folder.Path), vm.Status);
         Assert.Equal(1000, vm.Cloud!.Count);
-        Assert.True(vm.HasWarnings); // no calibration
+        Assert.True(vm.HasWarnings); // no calibration and no raw data
+
+        // The other source of points gives the same here; without raw data there is nothing to choose from.
+        vm.TurnQuarter();
+        vm.SourceIndex = 1;
+        var reload = vm.ReloadAsync();
+        vm.SourceIndex = 0; // too late: the points are already on their way
+        Assert.True(await reload, vm.Status);
+        Assert.Equal(1, vm.SourceIndex);
+        Assert.True(vm.IsFrameChanged && vm.CanUndo && vm.Scan!.Project.Source == PointSource.Filtered);
+        Assert.Single(vm.Warnings.Split('\n'));
+        vm.Undo();
         Assert.Equal((int)ColorMode.Intensity, vm.ColorModeIndex);
         Assert.Equal(4000, vm.Colors().Length);
 

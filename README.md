@@ -5,7 +5,8 @@ without the vendor's desktop software. The result opens in Autodesk ReCap, Cloud
 
 What it does today, in a desktop application (Finnish and English) or on the command line:
 
-- reads the project folder as the scanner writes it: points, station placements, factory calibration and photos
+- reads the project folder as the scanner writes it: raw data, station placements, factory calibration and photos
+- computes the points from the raw data: denser and less noisy than the ready-made clouds, and also closer than 0.5 m
 - refines the placement of the stations (point-to-plane ICP)
 - colours the points from the original photos, taking into account what each camera can really see
 - renders a 360° panorama per station from the same photos
@@ -13,8 +14,6 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - sets the origin by clicking: a point, or X, Y and Z separately from walls and the floor
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres
 - writes one E57 with a scan and a panorama per station, or everything merged into one cloud
-
-Planned: reading the dense raw data of the scanner.
 
 ## Supported scanners
 
@@ -43,7 +42,7 @@ dotnet run --project src/PointPrep.Cli -c Release -- info   <project folder>
 dotnet run --project src/PointPrep.Cli -c Release -- export <project folder> -o scan.e57
 ```
 
-`--merge` writes a single cloud, `--straighten` levels and turns the scan automatically, `--crop x0,y0,z0,x1,y1,z1` keeps only a box, `--save-panoramas <dir>` also saves the panoramas as JPEG. Run without arguments for all options.
+`--scanner-points` takes the points as the scanner thinned them (quicker), `--spacing 3` changes the distance between the points (mm), `--merge` writes a single cloud, `--straighten` levels and turns the scan automatically, `--crop x0,y0,z0,x1,y1,z1` keeps only a box, `--save-panoramas <dir>` also saves the panoramas as JPEG. Run without arguments for all options.
 The project folder is only read, never changed.
 
 ### Autodesk ReCap
@@ -57,7 +56,8 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 
 ## Limits
 
-- The scanner's ready-made point clouds contain nothing closer than 0.5 m and are sparser than the raw data.
+- Without the raw data (`StationN/taskN.bag`) the ready-made point clouds are used: sparser, noisier and nothing closer than 0.5 m.
+- Reading the raw data takes about 5 seconds and a gigabyte of memory per station.
 - The photos do not cover the area straight below the scanner and a small area straight above it. Those points take their
   colour from another station, or stay grey.
 - The direction of a clicked wall is that of the clicked surface: a door or a cabinet can be a degree off the building.
@@ -67,8 +67,8 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 
 | Project | Contents |
 |---|---|
-| `PointPrep.Core` | geometry, PCD reader, E57 writer, station alignment; no dependencies |
-| `PointPrep.Scanner` | scanner folder, camera model, colouring, panoramas (SkiaSharp) |
+| `PointPrep.Core` | geometry, PCD and ROS bag readers, E57 writer, thinning, station alignment; no dependencies |
+| `PointPrep.Scanner` | scanner folder, raw data, camera model, colouring, panoramas (SkiaSharp) |
 | `PointPrep.Viewer` | 3D view with the crop box and point picking as an Avalonia control; knows nothing about scanners |
 | `PointPrep.App` | desktop application (Avalonia) |
 | `PointPrep.Cli` | `pointprep` command |

@@ -12,6 +12,8 @@ const string Usage = """
     pointprep export <project folder> -o <file.e57> [options]
 
     Options
+      --scanner-points         the points as the scanner thinned them, not computed from the raw data
+      --spacing <mm>           distance between the points computed from the raw data (2-50, default 5)
       --merge                  one point cloud instead of one scan per station
       --straighten             level the floors and turn the walls parallel to the axes
       --crop <box>             only the points inside x0,y0,z0,x1,y1,z1 (metres, after --straighten)
@@ -56,6 +58,8 @@ static int Info(string folder)
 static int Export(string folder, string[] args)
 {
     string? output = null;
+    var source = PointSource.Raw;
+    double spacing = ScanProject.DefaultSpacing;
     bool force = false, straighten = false;
     var options = new ExportOptions();
     for (int i = 0; i < args.Length; i++)
@@ -64,6 +68,12 @@ static int Export(string folder, string[] args)
         switch (args[i])
         {
             case "-o" or "--output": output = Path.GetFullPath(Value()); break;
+            case "--scanner-points": source = PointSource.Filtered; break;
+            case "--spacing":
+                if (!double.TryParse(Value(), NumberStyles.Float, CultureInfo.InvariantCulture, out double mm) || mm is not (>= 2 and <= 50))
+                    throw new ArgumentException("The spacing must be from 2 to 50 millimetres.");
+                spacing = mm / 1000;
+                break;
             case "--merge": options = options with { Merge = true }; break;
             case "--no-align": options = options with { Align = false }; break;
             case "--no-color": options = options with { Color = false }; break;
@@ -90,7 +100,7 @@ static int Export(string folder, string[] args)
     Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
     var clock = Stopwatch.StartNew();
-    var scan = ScanExporter.Process(ScanProject.Open(folder), options, Console.WriteLine);
+    var scan = ScanExporter.Process(ScanProject.Open(folder, source, spacing), options, Console.WriteLine);
     if (straighten)
     {
         if (Straightener.Find(scan.Merged()) is { } s)

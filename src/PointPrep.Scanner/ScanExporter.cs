@@ -22,7 +22,7 @@ public sealed record ExportOptions
 
 public enum ScanStage { Aligning, Panoramas, Coloring }
 
-public enum ScanWarning { NoCalibration, NoPhotos, NotAligned }
+public enum ScanWarning { NoCalibration, NoPhotos, NotAligned, NoRawData }
 
 /// <summary>A project that is ready to be shown and exported; the points of its stations are coloured.</summary>
 /// <param name="Placements">Final station placements: station frame to the frame of the first station.</param>
@@ -51,6 +51,12 @@ public static class ScanExporter
     {
         var stations = project.Stations;
         var warnings = new List<(ScanWarning, int)>();
+        foreach (var s in stations)
+        {
+            if (s.RawProblem == null) continue;
+            warnings.Add((ScanWarning.NoRawData, s.Number));
+            log($"Warning: {s.Name} uses the points of the scanner, because its raw data cannot be used: {s.RawProblem}");
+        }
         stage?.Invoke(ScanStage.Aligning);
         var placements = Place(stations, options.Align, log, warnings);
 

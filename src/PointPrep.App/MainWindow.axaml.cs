@@ -44,13 +44,23 @@ public partial class MainWindow : Window
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Null also when work starts or ends: the box must not be dragged while the points change.
         if (e.PropertyName is null or nameof(MainViewModel.CropBox) or nameof(MainViewModel.Crop))
         {
             View.Crop = Vm.CropBox;
-            View.CropEditable = Vm.IsCropEditing;
+            View.CropEditable = Vm.IsCropEditing && Vm.IsIdle;
         }
         if (e.PropertyName is null or nameof(MainViewModel.Pick)) View.Picking = Vm.Pick != PickMode.None;
+        if (e.PropertyName == nameof(MainViewModel.SourceIndex)) ReloadPoints();
         if (e.PropertyName == nameof(MainViewModel.ColorModeIndex)) View.SetColors(Vm.Colors());
+    }
+
+    private async void ReloadPoints()
+    {
+        bool scannerPoints = Vm.SourceIndex == 1;
+        AppSettings.Update(s => s with { ScannerPoints = scannerPoints });
+        if (Vm.Scan is { } scan && (scan.Project.Source == PointSource.Filtered) != scannerPoints && await Vm.ReloadAsync())
+            View.SetCloud(Vm.Cloud!, Vm.Colors(), keepView: true);
     }
 
     public async Task OpenFolderAsync(string folder)
@@ -83,7 +93,7 @@ public partial class MainWindow : Window
         localizer.Language = localizer.Language == Localizer.Finnish ? Localizer.English : Localizer.Finnish;
         AppSettings.Update(s => s with { Language = localizer.Language });
         // A closed combo box keeps the text it showed until something is selected again.
-        foreach (var box in (ComboBox[])[ColorBox, LayoutBox])
+        foreach (var box in (ComboBox[])[SourceBox, ColorBox, LayoutBox])
         {
             int selected = box.SelectedIndex;
             box.SelectedIndex = -1;
