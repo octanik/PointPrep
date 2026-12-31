@@ -61,13 +61,13 @@ public static class E57Writer
         int PacketLength(int records) => (6 + 2 * fields + records * recordSize + 3) & ~3;
         long dataLength = 0;
         for (int i = 0; i < cloud.Count; i += PacketRecords) dataLength += PacketLength(Math.Min(PacketRecords, cloud.Count - i));
-        long firstPacket = PagedWriter.ToPhysical(start + 32), index = PagedWriter.ToPhysical(start + 32 + dataLength);
 
         var header = new byte[32];
         header[0] = 1;
-        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(8), 32 + dataLength + 32);
-        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(16), firstPacket);
-        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(24), index);
+        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(8), 32 + dataLength);
+        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(16), PagedWriter.ToPhysical(start + 32));
+        // No index packet (offset 0 at byte 24): Autodesk ReCap 2026 rejects the whole scan if there is one, although the
+        // standard allows it.
         file.Write(header);
 
         for (int first = 0; first < cloud.Count; first += PacketRecords)
@@ -88,13 +88,6 @@ public static class E57Writer
                     for (int i = first; i < first + n; i++) packet[at++] = rgb[3 * i + f];
             file.Write(packet);
         }
-
-        // Index packet with a single entry: record 0 is in the first data packet.
-        var indexPacket = new byte[32];
-        BinaryPrimitives.WriteUInt16LittleEndian(indexPacket.AsSpan(2), 31);
-        BinaryPrimitives.WriteUInt16LittleEndian(indexPacket.AsSpan(4), 1);
-        BinaryPrimitives.WriteInt64LittleEndian(indexPacket.AsSpan(24), firstPacket);
-        file.Write(indexPacket);
         return section;
     }
 

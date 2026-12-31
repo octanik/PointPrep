@@ -61,8 +61,9 @@ internal sealed class E57TestFile
         int fields = points.Element("prototype")!.Elements().Count();
         var streams = Enumerable.Range(0, fields).Select(_ => new List<byte>()).ToArray();
         int at = 32;
-        for (; section[at] == 1; at += BitConverter.ToUInt16(section, at + 2) + 1)
+        for (; at < section.Length; at += BitConverter.ToUInt16(section, at + 2) + 1)
         {
+            Assert.Equal(1, section[at]); // data packets only: ReCap cannot import a scan with an index packet
             Assert.Equal(fields, BitConverter.ToUInt16(section, at + 4));
             int data = at + 6 + 2 * fields;
             for (int f = 0; f < fields; f++)
@@ -72,7 +73,8 @@ internal sealed class E57TestFile
                 data += n;
             }
         }
-        Assert.Equal(section.Length, at + 32); // the index packet ends the section
+        Assert.Equal(section.Length, at);
+        Assert.Equal(0, BitConverter.ToInt64(header, 24));
         return streams.Select(s => s.ToArray()).ToArray();
     }
 

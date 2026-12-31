@@ -31,6 +31,15 @@ dotnet run --project src/PointPrep.Cli -c Release -- export <project folder> -o 
 `--merge` writes a single cloud, `--save-panoramas <dir>` also saves the panoramas as JPEG. Run without arguments for all options.
 The project folder is only read, never changed.
 
+### Autodesk ReCap
+
+Both layouts import into ReCap 2026 (26.1). When ReCap asks about the images in the file, choose to import them: the panoramas
+become the RealViews of the stations. The import can also be tested without the user interface:
+
+```
+decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImport scan.e57
+```
+
 ## Limits
 
 - The scanner's ready-made point clouds contain nothing closer than 0.5 m and are sparser than the raw data.
