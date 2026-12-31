@@ -28,6 +28,12 @@
     <Style Selector="ComboBox, StackPanel.panel > Button">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
+    <Style Selector="StackPanel.panel > Grid > :is(Button)">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Margin" Value="3,0" />
+      <Setter Property="Padding" Value="4,6" />
+    </Style>
     <Style Selector="StackPanel.panel > Button">
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
@@ -93,6 +99,31 @@
             <TextBlock Text="{Binding [PointSize], Source={x:Static loc:Localizer.Instance}}" VerticalAlignment="Center" Margin="0,0,12,0" />
             <Slider x:Name="PointSize" Minimum="1" Maximum="8" Value="2" />
           </DockPanel>
+
+          <TextBlock Classes="header" Text="{Binding [Frame], Source={x:Static loc:Localizer.Instance}}" />
+          <Button Click="OnStraighten" Content="{Binding [Frame.Auto], Source={x:Static loc:Localizer.Instance}}"
+                  ToolTip.Tip="{Binding [Frame.Auto.Tip], Source={x:Static loc:Localizer.Instance}}" />
+          <Grid ColumnDefinitions="*,*,*" Margin="-3,6,-3,0">
+            <ToggleButton IsChecked="{Binding PickFloor}" Content="{Binding [Frame.Floor], Source={x:Static loc:Localizer.Instance}}"
+                          ToolTip.Tip="{Binding [Frame.Floor.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton Grid.Column="1" IsChecked="{Binding PickWall}" Content="{Binding [Frame.Wall], Source={x:Static loc:Localizer.Instance}}"
+                          ToolTip.Tip="{Binding [Frame.Wall.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <Button Grid.Column="2" Click="OnTurn" Content="{Binding [Frame.Turn], Source={x:Static loc:Localizer.Instance}}"
+                    ToolTip.Tip="{Binding [Frame.Turn.Tip], Source={x:Static loc:Localizer.Instance}}" />
+          </Grid>
+          <TextBlock Classes="muted" Margin="0,8,0,2" Text="{Binding [Origin], Source={x:Static loc:Localizer.Instance}}" />
+          <Grid ColumnDefinitions="3*,2*,2*,2*" Margin="-3,0">
+            <ToggleButton IsChecked="{Binding PickOrigin}" Content="{Binding [Origin.Point], Source={x:Static loc:Localizer.Instance}}"
+                          ToolTip.Tip="{Binding [Origin.Point.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton Grid.Column="1" IsChecked="{Binding PickOriginX}" Content="X" ToolTip.Tip="{Binding [Origin.Axis.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton Grid.Column="2" IsChecked="{Binding PickOriginY}" Content="Y" ToolTip.Tip="{Binding [Origin.Axis.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton Grid.Column="3" IsChecked="{Binding PickOriginZ}" Content="Z" ToolTip.Tip="{Binding [Origin.Axis.Tip], Source={x:Static loc:Localizer.Instance}}" />
+          </Grid>
+          <TextBlock Classes="muted" Margin="0,8,0,0" Text="{Binding FrameText}" />
+          <Grid ColumnDefinitions="*,2*" Margin="-3,6,-3,0">
+            <Button Click="OnUndo" IsEnabled="{Binding CanUndo}" Content="{Binding [Undo], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="Ctrl+Z" />
+            <Button Grid.Column="1" Click="OnResetFrame" IsEnabled="{Binding IsFrameChanged}" Content="{Binding [Frame.Reset], Source={x:Static loc:Localizer.Instance}}" />
+          </Grid>
 
           <TextBlock Classes="header" Text="{Binding [Crop], Source={x:Static loc:Localizer.Instance}}" />
           <Button Click="OnCrop" Content="{Binding CropButton}" ToolTip.Tip="{Binding [Crop.Tip], Source={x:Static loc:Localizer.Instance}}" />

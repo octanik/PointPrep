@@ -23,7 +23,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
 
     // Missing from Avalonia's GlConsts.
     private const int GL_POINTS = 0, GL_LINES = 1, GL_BLEND = 0x0BE2, GL_SRC_ALPHA = 0x0302, GL_ONE_MINUS_SRC_ALPHA = 0x0303;
-    private static readonly Cursor GripCursor = new(StandardCursorType.Hand);
+    private static readonly Cursor GripCursor = new(StandardCursorType.Hand), PickCursor = new(StandardCursorType.Cross);
 
     private readonly OrbitCamera _camera = new();
     private PointCloud? _cloud;
@@ -40,15 +40,47 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     /// <summary>The box changed by its grips; true when the change is finished.</summary>
     public event Action<Box3, bool>? CropDragged;
 
+    /// <summary>A point was clicked while <see cref="Picking"/>: its index in the cloud.</summary>
+    public event Action<int>? PointPicked;
+
     /// <param name="colors">RGBA, 4 bytes per point.</param>
     public void SetCloud(PointCloud cloud, byte[] colors)
     {
         SetColors(colors, cloud.Count);
+        SetPositions(cloud);
+        Fit();
+    }
+
+    /// <summary>The same points in the same order, moved by <paramref name="change"/>. The view keeps its place in the scene.</summary>
+    public void MoveCloud(PointCloud cloud, RigidTransform change)
+    {
+        if (cloud.Count != _cloud?.Count) throw new ArgumentException("Not the same points.");
+        SetPositions(cloud);
+        _camera.Follow(change);
+        RequestNextFrameRendering();
+    }
+
+    private void SetPositions(PointCloud cloud)
+    {
         _cloud = cloud;
         _bounds = cloud.TypicalBounds();
         _camera.SceneRadius = Math.Max(0.1f, (float)cloud.Bounds().Size.Length);
-        (_positionsDirty, _drag, _hoverGrip) = (true, null, -1);
-        Fit();
+        (_positionsDirty, _drag, _hoverGrip, _hoverPoint) = (true, null, -1, -1);
+    }
+
+    private bool _picking;
+    /// <summary>A click picks a point instead of a grip of the crop box; the point under the mouse is marked.</summary>
+    public bool Picking
+    {
+        get => _picking;
+        set
+        {
+            if (_picking == value) return;
+            (_picking, _hoverPoint, _hoverGrip) = (value, -1, -1);
+            CancelDrag();
+            Cursor = value ? PickCursor : null;
+            RequestNextFrameRendering();
+        }
     }
 
     public void SetColors(byte[] colors) => SetColors(colors, _cloud?.Count ?? 0);
@@ -128,7 +160,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
 
     private int GripAt(Point p)
     {
-        if (!_cropEditable || _crop is not { } box) return -1;
+        if (!_cropEditable || _picking || _crop is not { } box) return -1;
         var (best, distance) = (-1, GripHit);
         for (int i = 0; i <= BoxDrag.MoveGrip; i++)
             if (_camera.Project(BoxDrag.GripPosition(box, i), Bounds.Width, Bounds.Height) is { } s
@@ -180,6 +212,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
             else _camera.Pan(dx, dy, Bounds.Height);
             RequestNextFrameRendering();
         }
+        else if (_picking) HoverPoint(p);
         else if (GripAt(p) is var grip && grip != _hoverGrip)
         {
             _hoverGrip = grip;
@@ -192,6 +225,13 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerReleased(e);
         e.Pointer.Capture(null);
+        if (_picking && !_orbiting && e.InitialPressMouseButton == MouseButton.Left && _cloud is { } cloud)
+        {
+            var p = e.GetPosition(this);
+            if (PointPicker.Pick(cloud, _camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, p.X, p.Y, _crop) is >= 0 and var i)
+                PointPicked?.Invoke(i);
+            return;
+        }
         if (_drag == null || e.InitialPressMouseButton != MouseButton.Left) return;
         if (!_gripReleased && Point.Distance(e.GetPosition(this), _down) <= DragThreshold)
         {
@@ -210,6 +250,28 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         _camera.Zoom(e.Delta.Y);
         e.Handled = true;
         RequestNextFrameRendering();
+    }
+
+    private int _hoverPoint = -1;
+    private Point? _hoverRequest;
+    private bool _hoverBusy;
+
+    /// <summary>In the background and always from the latest position, so a large cloud does not slow the mouse down.</summary>
+    private async void HoverPoint(Point p)
+    {
+        _hoverRequest = p;
+        if (_hoverBusy) return;
+        _hoverBusy = true;
+        while (_hoverRequest is { } at && _picking && _cloud is { } cloud)
+        {
+            _hoverRequest = null;
+            var (matrix, w, h, crop) = (_camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, _crop);
+            int i = await Task.Run(() => PointPicker.Pick(cloud, matrix, w, h, at.X, at.Y, crop));
+            if (!_picking || cloud != _cloud || i == _hoverPoint) continue;
+            _hoverPoint = i;
+            RequestNextFrameRendering();
+        }
+        _hoverBusy = false;
     }
 
     // ---------------- OpenGL ----------------
@@ -351,15 +413,46 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         _drawArrays(GL_POINTS, 0, _pointCount);
 
         gl.Uniform1f(_uClip, 0);
-        if (_cropEditable && _crop is { } box) DrawBox(gl, box, scaling);
+        BeginOverlay(gl);
+        DrawAxes(gl);
+        if (_cropEditable && !_picking && _crop is { } box) DrawBox(gl, box, scaling);
+        if (_picking && _hoverPoint >= 0 && _cloud is { } cloud) DrawSquares(gl, [(cloud[_hoverPoint], HoverColor)], scaling);
+        _disable(GL_BLEND);
     }
 
-    /// <summary>Always on top: the box is also seen through the points.</summary>
-    private unsafe void DrawBox(GlInterface gl, Box3 box, double scaling)
+    /// <summary>Always on top: boxes and marks are also seen through the points.</summary>
+    private unsafe void BeginOverlay(GlInterface gl)
+    {
+        _disable(GL_DEPTH_TEST);
+        gl.Enable(GL_BLEND);
+        _blendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gl.Uniform1f(_uAlpha, 1);
+    }
+
+    /// <summary>X red, Y green, Z blue from the origin; always the same size on the screen.</summary>
+    private void DrawAxes(GlInterface gl)
+    {
+        var lines = new List<float>();
+        double length = 0.12 * _camera.Distance;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            var tip = Vec3.Unit(axis) * length;
+            var side = Vec3.Unit((axis + 1) % 3) * (0.06 * length);
+            Add(lines, Vec3.Zero, AxisColors[axis]);
+            Add(lines, tip, AxisColors[axis]);
+            foreach (var s in (Vec3[])[side, -side])
+            {
+                Add(lines, tip, AxisColors[axis]);
+                Add(lines, tip * 0.85 + s, AxisColors[axis]);
+            }
+        }
+        Draw(gl, lines, GL_LINES, 0, lines.Count / 6);
+    }
+
+    private void DrawBox(GlInterface gl, Box3 box, double scaling)
     {
         var faces = new List<float>();
         var lines = new List<float>();
-        var grips = new List<float>();
         foreach (int[] f in (int[][])[[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]])
             foreach (int k in (int[])[0, 1, 2, 0, 2, 3])
                 Add(faces, box.Corner(f[k]), new(0.45f, 0.75f, 1));
@@ -368,36 +461,35 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
             Add(lines, box.Corner(Box3.Edges[e].A), AxisColors[e / 4]);
             Add(lines, box.Corner(Box3.Edges[e].B), AxisColors[e / 4]);
         }
-        for (int i = 0; i <= BoxDrag.MoveGrip; i++) Add(grips, BoxDrag.GripPosition(box, i), Vector3.Zero);
-        for (int i = 0; i <= BoxDrag.MoveGrip; i++)
-            Add(grips, BoxDrag.GripPosition(box, i), i == _drag?.Grip ? HotColor : _drag == null && i == _hoverGrip ? HoverColor
-                : i == BoxDrag.MoveGrip ? MoveColor : AxisColors[i / 2]);
-
-        _disable(GL_DEPTH_TEST);
-        gl.Enable(GL_BLEND);
-        _blendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         gl.Uniform1f(_uAlpha, 0.06f);
-        Draw(faces, GL_TRIANGLES, 0, faces.Count / 6);
+        Draw(gl, faces, GL_TRIANGLES, 0, faces.Count / 6);
         gl.Uniform1f(_uAlpha, 1);
-        Draw(lines, GL_LINES, 0, lines.Count / 6);
-        // Black square first, then the coloured one: visible on any background.
+        Draw(gl, lines, GL_LINES, 0, lines.Count / 6);
+        DrawSquares(gl, Enumerable.Range(0, BoxDrag.MoveGrip + 1).Select(i => (BoxDrag.GripPosition(box, i),
+            i == _drag?.Grip ? HotColor : _drag == null && i == _hoverGrip ? HoverColor : i == BoxDrag.MoveGrip ? MoveColor : AxisColors[i / 2])).ToList(), scaling);
+    }
+
+    /// <summary>Black squares first, then smaller coloured ones: visible on any background.</summary>
+    private void DrawSquares(GlInterface gl, IReadOnlyList<(Vec3 Position, Vector3 Color)> squares, double scaling)
+    {
+        var data = new List<float>();
+        foreach (var s in squares) Add(data, s.Position, Vector3.Zero);
+        foreach (var s in squares) Add(data, s.Position, s.Color);
         gl.Uniform1f(_uSize, (float)((GripSize + 3) * scaling));
-        Draw(grips, GL_POINTS, 0, grips.Count / 12);
+        Draw(gl, data, GL_POINTS, 0, squares.Count);
         gl.Uniform1f(_uSize, (float)(GripSize * scaling));
-        _drawArrays(GL_POINTS, grips.Count / 12, grips.Count / 12);
-        _disable(GL_BLEND);
-        gl.Enable(GL_DEPTH_TEST);
+        Draw(gl, data, GL_POINTS, squares.Count, squares.Count);
+    }
 
-        void Draw(List<float> data, int mode, int first, int count)
-        {
-            fixed (float* p = data.ToArray()) Upload(gl, _overlayBuffer, p, data.Count * sizeof(float));
-            gl.VertexAttribPointer(0, 3, GL_FLOAT, 0, 6 * sizeof(float), IntPtr.Zero);
-            gl.VertexAttribPointer(1, 3, GL_FLOAT, 0, 6 * sizeof(float), 3 * sizeof(float));
-            _drawArrays(mode, first, count);
-        }
+    private static void Add(List<float> list, Vec3 p, Vector3 c) =>
+        list.AddRange([(float)p.X, (float)p.Y, (float)p.Z, c.X, c.Y, c.Z]);
 
-        static void Add(List<float> list, Vec3 p, Vector3 c) =>
-            list.AddRange([(float)p.X, (float)p.Y, (float)p.Z, c.X, c.Y, c.Z]);
+    private unsafe void Draw(GlInterface gl, List<float> data, int mode, int first, int count)
+    {
+        fixed (float* p = data.ToArray()) Upload(gl, _overlayBuffer, p, data.Count * sizeof(float));
+        gl.VertexAttribPointer(0, 3, GL_FLOAT, 0, 6 * sizeof(float), IntPtr.Zero);
+        gl.VertexAttribPointer(1, 3, GL_FLOAT, 0, 6 * sizeof(float), 3 * sizeof(float));
+        _drawArrays(mode, first, count);
     }
 
     private static unsafe void Upload(GlInterface gl, int buffer, void* data, int bytes)

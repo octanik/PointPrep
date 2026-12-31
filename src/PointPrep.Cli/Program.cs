@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using PointPrep.Core.Geometry;
+using PointPrep.Core.Registration;
 using PointPrep.Scanner;
 
 const string Usage = """
@@ -12,7 +13,8 @@ const string Usage = """
 
     Options
       --merge                  one point cloud instead of one scan per station
-      --crop <box>             only the points inside x0,y0,z0,x1,y1,z1 (metres, frame of station 1)
+      --straighten             level the floors and turn the walls parallel to the axes
+      --crop <box>             only the points inside x0,y0,z0,x1,y1,z1 (metres, after --straighten)
       --no-align               keep the station placement stored by the scanner
       --no-color               no point colours
       --no-panorama            no panoramas
@@ -54,7 +56,7 @@ static int Info(string folder)
 static int Export(string folder, string[] args)
 {
     string? output = null;
-    bool force = false;
+    bool force = false, straighten = false;
     var options = new ExportOptions();
     for (int i = 0; i < args.Length; i++)
     {
@@ -78,6 +80,7 @@ static int Export(string folder, string[] args)
                     throw new ArgumentException("Give the crop box as six numbers: x0,y0,z0,x1,y1,z1.");
                 options = options with { Crop = Box3.FromCorners(new(v[0], v[1], v[2]), new(v[3], v[4], v[5])) };
                 break;
+            case "--straighten": straighten = true; break;
             case "--force": force = true; break;
             default: throw new ArgumentException($"Unknown option '{args[i]}'.");
         }
@@ -87,7 +90,17 @@ static int Export(string folder, string[] args)
     Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
     var clock = Stopwatch.StartNew();
-    ScanExporter.Export(ScanProject.Open(folder), output, options, Console.WriteLine);
+    var scan = ScanExporter.Process(ScanProject.Open(folder), options, Console.WriteLine);
+    if (straighten)
+    {
+        if (Straightener.Find(scan.Merged()) is { } s)
+        {
+            scan = scan.Moved(s.Rotation);
+            Console.WriteLine($"Straightened: tilt {s.TiltDegrees:F2} degrees, " + (s.Walls ? $"turn {s.TurnDegrees:F2} degrees" : "no main wall direction found"));
+        }
+        else Console.WriteLine("Warning: no horizontal surfaces found, so the scan was not straightened.");
+    }
+    ScanExporter.Write(scan, output, options, Console.WriteLine);
     Console.WriteLine($"Done in {clock.Elapsed.TotalSeconds:F1} s");
     return 0;
 }

@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         View.CropDragged += (box, finished) => Vm.DragCrop(box, finished);
+        View.PointPicked += i => Vm.Picked(i);
         PointSize.ValueChanged += (_, e) => View.PointSize = e.NewValue;
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, (_, e) =>
@@ -36,7 +37,9 @@ public partial class MainWindow : Window
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (DataContext is MainViewModel vm) vm.PropertyChanged += OnViewModelChanged;
+        if (DataContext is not MainViewModel vm) return;
+        vm.PropertyChanged += OnViewModelChanged;
+        vm.CloudMoved += change => View.MoveCloud(vm.Cloud!, change);
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -46,6 +49,7 @@ public partial class MainWindow : Window
             View.Crop = Vm.CropBox;
             View.CropEditable = Vm.IsCropEditing;
         }
+        if (e.PropertyName is null or nameof(MainViewModel.Pick)) View.Picking = Vm.Pick != PickMode.None;
         if (e.PropertyName == nameof(MainViewModel.ColorModeIndex)) View.SetColors(Vm.Colors());
     }
 
@@ -63,6 +67,10 @@ public partial class MainWindow : Window
     private async void OnExport(object? sender, RoutedEventArgs e) => await ExportAsync();
     private void OnCrop(object? sender, RoutedEventArgs e) => Vm.ToggleCrop();
     private void OnRemoveCrop(object? sender, RoutedEventArgs e) => Vm.RemoveCrop();
+    private async void OnStraighten(object? sender, RoutedEventArgs e) => await Vm.StraightenAsync();
+    private void OnTurn(object? sender, RoutedEventArgs e) => Vm.TurnQuarter();
+    private void OnUndo(object? sender, RoutedEventArgs e) => Vm.Undo();
+    private void OnResetFrame(object? sender, RoutedEventArgs e) => Vm.ResetFrame();
     private void OnFit(object? sender, RoutedEventArgs e) => View.Fit();
     private void OnTop(object? sender, RoutedEventArgs e) => View.LookFrom(Vec3.Unit(2));
     private void OnFront(object? sender, RoutedEventArgs e) => View.LookFrom(-Vec3.Unit(1));
@@ -113,7 +121,9 @@ public partial class MainWindow : Window
         {
             case (Key.O, KeyModifiers.Control): e.Handled = true; await OpenAsync(); break;
             case (Key.E, KeyModifiers.Control): e.Handled = true; await ExportAsync(); break;
+            case (Key.Escape, KeyModifiers.None) when Vm.Pick != PickMode.None: e.Handled = true; Vm.Pick = PickMode.None; break;
             case (Key.Escape, KeyModifiers.None): e.Handled = View.CancelDrag(); break;
+            case (Key.Z, KeyModifiers.Control) when !typing: e.Handled = true; Vm.Undo(); break;
             // Enter in a number field belongs to the field.
             case (Key.Enter, KeyModifiers.None) when !typing && Vm.IsCropEditing: e.Handled = true; Vm.AcceptCrop(); break;
             case (Key.R, KeyModifiers.None) when !typing: e.Handled = true; Vm.ToggleCrop(); break;

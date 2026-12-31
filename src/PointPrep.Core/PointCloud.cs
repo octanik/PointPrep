@@ -100,7 +100,18 @@ public sealed class PointCloud
         return new(min, max);
     }
 
-    public static PointCloud Merge(IReadOnlyList<PointCloud> clouds) => new(
-        clouds.SelectMany(c => c.Xyz).ToArray(), clouds.SelectMany(c => c.Intensity).ToArray(),
-        clouds.All(c => c.Rgb != null) ? clouds.SelectMany(c => c.Rgb!).ToArray() : null);
+    public static PointCloud Merge(IReadOnlyList<PointCloud> clouds)
+    {
+        int n = clouds.Sum(c => c.Count), at = 0;
+        var (xyz, intensity) = (new float[3 * n], new float[n]);
+        var rgb = clouds.All(c => c.Rgb != null) ? new byte[3 * n] : null;
+        foreach (var c in clouds)
+        {
+            c.Xyz.CopyTo(xyz, 3 * at);
+            c.Intensity.CopyTo(intensity, at);
+            if (rgb != null) c.Rgb!.CopyTo(rgb, 3 * at);
+            at += c.Count;
+        }
+        return new PointCloud(xyz, intensity, rgb);
+    }
 }

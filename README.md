@@ -9,10 +9,12 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - refines the placement of the stations (point-to-plane ICP)
 - colours the points from the original photos, taking into account what each camera can really see
 - renders a 360° panorama per station from the same photos
+- levels the floors and turns the walls parallel to the axes, automatically or from a clicked floor and wall
+- sets the origin by clicking: a point, or X, Y and Z separately from walls and the floor
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres
 - writes one E57 with a scan and a panorama per station, or everything merged into one cloud
 
-Planned: levelling, alignment to walls, a freely chosen origin, and reading the dense raw data of the scanner.
+Planned: reading the dense raw data of the scanner.
 
 ## Supported scanners
 
@@ -27,8 +29,12 @@ Requires the .NET 10 SDK.
 dotnet run --project src/PointPrep.App -c Release
 ```
 
-Open the project folder (Ctrl+O, or drop it on the window), crop (R, Enter accepts) and export (Ctrl+E). Left drag orbits, right
-drag pans, the wheel zooms, F fits the view. The panoramas are never cropped.
+Open the project folder (Ctrl+O, or drop it on the window), straighten, set the origin, crop (R, Enter accepts) and export
+(Ctrl+E). Left drag orbits, right drag pans, the wheel zooms, F fits the view. Ctrl+Z undoes changes of orientation and origin,
+Esc cancels a click command. The panoramas follow the stations and are never cropped.
+
+The origin stays where it is when the cloud is turned, so orientation and origin can be set in any order. A click on a flat
+surface uses the plane of the whole surface around it (up to 2 m), not the noise of one point.
 
 The same on the command line:
 
@@ -37,7 +43,7 @@ dotnet run --project src/PointPrep.Cli -c Release -- info   <project folder>
 dotnet run --project src/PointPrep.Cli -c Release -- export <project folder> -o scan.e57
 ```
 
-`--merge` writes a single cloud, `--crop x0,y0,z0,x1,y1,z1` keeps only a box, `--save-panoramas <dir>` also saves the panoramas as JPEG. Run without arguments for all options.
+`--merge` writes a single cloud, `--straighten` levels and turns the scan automatically, `--crop x0,y0,z0,x1,y1,z1` keeps only a box, `--save-panoramas <dir>` also saves the panoramas as JPEG. Run without arguments for all options.
 The project folder is only read, never changed.
 
 ### Autodesk ReCap
@@ -54,6 +60,7 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 - The scanner's ready-made point clouds contain nothing closer than 0.5 m and are sparser than the raw data.
 - The photos do not cover the area straight below the scanner and a small area straight above it. Those points take their
   colour from another station, or stay grey.
+- The direction of a clicked wall is that of the clicked surface: a door or a cabinet can be a degree off the building.
 - Edges of near objects can be ragged in the panorama.
 
 ## Structure
@@ -62,7 +69,7 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 |---|---|
 | `PointPrep.Core` | geometry, PCD reader, E57 writer, station alignment; no dependencies |
 | `PointPrep.Scanner` | scanner folder, camera model, colouring, panoramas (SkiaSharp) |
-| `PointPrep.Viewer` | 3D view with the crop box as an Avalonia control; knows nothing about scanners |
+| `PointPrep.Viewer` | 3D view with the crop box and point picking as an Avalonia control; knows nothing about scanners |
 | `PointPrep.App` | desktop application (Avalonia) |
 | `PointPrep.Cli` | `pointprep` command |
 

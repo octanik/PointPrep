@@ -13,7 +13,7 @@ public enum ColorMode { Photo, Intensity, Station }
 public sealed record StationRow(string Name, string Points);
 
 /// <summary>State of the window. Slow work runs in the background; every property changes on the thread that called.</summary>
-public sealed class MainViewModel : INotifyPropertyChanged
+public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     private static readonly (byte R, byte G, byte B)[] StationColors =
         [(255, 170, 70), (90, 180, 255), (130, 220, 120), (240, 120, 180), (220, 220, 110), (170, 140, 255)];
@@ -31,7 +31,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // ---------------- Scan ----------------
 
     public ProcessedScan? Scan { get; private set; }
-    /// <summary>All stations in the frame of station 1, as shown.</summary>
+    /// <summary>All stations in the user's frame, as shown.</summary>
     public PointCloud? Cloud { get; private set; }
     public bool HasScan => Scan != null;
     public bool IsEmpty => !HasScan && !IsBusy;
@@ -62,10 +62,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var (scan, cloud) = await Task.Run(() =>
             {
                 var s = ScanExporter.Process(ScanProject.Open(folder), new ExportOptions(), _ => { }, ((IProgress<ScanStage>)stages).Report);
-                return (s, PointCloud.Merge(s.Project.Stations.Select((st, i) => st.Cloud.Transformed(s.Placements[i])).ToList()));
+                return (s, s.Merged());
             });
             (Scan, Cloud) = (scan, cloud);
             (Crop, _cropBox) = (CropState.Off, default);
+            ForgetFrame();
             _colorMode = cloud.Rgb != null ? ColorMode.Photo : ColorMode.Intensity;
             End("Status.Opened", scan.Project.Name, cloud.Count, scan.Project.Stations.Count);
             return true;
@@ -132,6 +133,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (Cloud == null || IsBusy) return;
         if (Crop == CropState.Off) _cropBox = Rounded(Cloud.Bounds().Expanded(0.01));
+        Pick = PickMode.None;
         SetCrop(Crop == CropState.Editing ? CropState.Applied : CropState.Editing);
     }
 
@@ -199,7 +201,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SetError("Error.EmptyCrop");
             return false;
         }
-        var (scan, options) = (Scan!, new ExportOptions { Merge = ExportLayout == 1, Panoramas = ExportPanoramas, Crop = CropBox });
+        var (scan, options) = (Scan!.Moved(Frame), new ExportOptions { Merge = ExportLayout == 1, Panoramas = ExportPanoramas, Crop = CropBox });
         Begin("Status.Exporting");
         try
         {
@@ -235,6 +237,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void Begin(string key)
     {
+        Pick = PickMode.None;
         IsBusy = true;
         SetStatus(key);
         Changed(null);

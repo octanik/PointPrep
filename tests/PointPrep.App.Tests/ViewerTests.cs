@@ -1,3 +1,4 @@
+using PointPrep.Core;
 using PointPrep.Core.Geometry;
 using PointPrep.Viewer;
 
@@ -74,6 +75,34 @@ public class ViewerTests
         var top = new BoxDrag(Box, 5, RayTo(camera, Box.Center), Forward(camera));
         top.MoveTo(RayTo(camera, Box.Center + new Vec3(0.5, 0, 0)));
         Assert.Equal(Box, top.Box);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Click_picks_the_nearest_visible_point(bool orthographic)
+    {
+        var camera = Camera(orthographic);
+        // Two points behind each other in the middle of the view, one elsewhere.
+        Vec3 f = Forward(camera), front = Box.Center - f, back = Box.Center + f;
+        float[] xyz = [.. new[] { back, front, Box.Corner(0) }.SelectMany(p => new[] { (float)p.X, (float)p.Y, (float)p.Z })];
+        var cloud = new PointCloud(xyz, new float[3]);
+        int Pick(double x, double y, Box3? crop) => PointPicker.Pick(cloud, camera.ViewProjection(W, H), W, H, x, y, crop);
+        Assert.Equal(1, Pick(W / 2 + 3, H / 2 - 3, null));
+        Assert.Equal(0, Pick(W / 2, H / 2, new Box3(back, back).Expanded(0.1))); // the front one is hidden
+        Assert.Equal(-1, Pick(W / 2 + 20, H / 2, null));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Point_beside_the_cursor_does_not_hide_the_one_under_it(bool orthographic)
+    {
+        var camera = Camera(orthographic);
+        Vec3 f = Forward(camera), under = Box.Center + f, near = Box.Center - f;
+        // Moved sideways until it is 5 pixels from the middle.
+        var side = f.Cross(Vec3.Unit(2)).Normalized();
+        double pixels = camera.Project(near + side * 0.1, W, H)!.Value.X - W / 2;
+        near += side * (0.1 * 5 / pixels);
+        var cloud = new PointCloud([(float)near.X, (float)near.Y, (float)near.Z, (float)under.X, (float)under.Y, (float)under.Z], new float[2]);
+        Assert.Equal(1, PointPicker.Pick(cloud, camera.ViewProjection(W, H), W, H, W / 2, H / 2, null));
+        Assert.Equal(0, PointPicker.Pick(cloud, camera.ViewProjection(W, H), W, H, W / 2 + 5, H / 2, null));
     }
 
     private static ViewRay RayTo(OrbitCamera camera, Vec3 p)

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using PointPrep.App.Localization;
 using PointPrep.Core.Geometry;
+using PointPrep.Core.Registration;
 using PointPrep.Scanner;
 using PointPrep.Tests;
 
@@ -30,6 +31,9 @@ public class AppTests
             .Concat(Directory.GetFiles(app, "*.cs").SelectMany(f => Regex.Matches(File.ReadAllText(f),
                 @"(?:Loc\[|Instance\[|Format\(|Begin\(|End\(|SetStatus\(|SetError\(|Fail\()""([\w.]+)""").Select(m => m.Groups[1].Value)))
             .Concat(Enum.GetNames<ScanStage>().Select(n => $"Status.{n}")).Concat(Enum.GetNames<ScanWarning>().Select(n => $"Warning.{n}"))
+            // Texts chosen with ?: or a switch.
+            .Concat(["Status.LevelledOnly", "Status.Straightened", "Status.OriginSet", "Status.OriginAxisSet", "Pick.Floor", "Pick.Wall", "Pick.Origin",
+                     "Pick.OriginAxis", "Status.Straightening", "Status.Levelled", "Status.Turned"])
             .Append("Status.Ready").Append("Crop.Start").Append("Crop.Edit").Append("Crop.Accept").ToHashSet();
         Assert.True(used.Count > 40);
         Assert.Empty(used.Except(keys));
@@ -83,6 +87,67 @@ public class AppTests
     }
 
     [Fact]
+    public async Task Crooked_room_is_straightened_and_the_origin_goes_to_its_corner()
+    {
+        // A 3 × 2 × 2 m corner of a room, scanned tilted by 4 and turned by 12 degrees.
+        var crooked = RigidTransform.FromRotationVector(new(0.07, 0, 0), new(0.4, -0.3, -1)) * Straightener.Turn(12);
+        var random = new Random(4);
+        var points = Enumerable.Range(0, 60000).Select(i => (i % 3) switch
+        {
+            0 => new Vec3(3 * random.NextDouble(), 2 * random.NextDouble(), 0),
+            1 => new(3 * random.NextDouble(), 0, 2 * random.NextDouble()),
+            _ => new Vec3(0, 2 * random.NextDouble(), 2 * random.NextDouble()),
+        }).ToArray();
+        int Near(Vec3 p) => Enumerable.Range(0, points.Length).MinBy(i => (points[i] - p).LengthSquared);
+        using var folder = new TempFolder();
+        WriteProject(folder.Path, points.Select(crooked.Apply).ToArray());
+        var vm = new MainViewModel();
+        var changes = new List<RigidTransform>();
+        vm.CloudMoved += changes.Add;
+        Assert.True(await vm.OpenAsync(folder.Path), vm.Status);
+
+        await vm.StraightenAsync();
+        Assert.False(vm.IsError, vm.Status);
+        Assert.True((vm.Frame.Rotate(crooked.Rotate(Vec3.Unit(2))) - Vec3.Unit(2)).Length < 0.001);
+        var straight = vm.Frame;
+
+        // The planes of the floor and the two walls meet in the corner.
+        foreach (var (mode, p) in new[] { (PickMode.OriginZ, new Vec3(2, 1, 0)), (PickMode.OriginY, new(2, 0, 1)), (PickMode.OriginX, new(0, 1, 1)) })
+        {
+            vm.Pick = mode;
+            vm.Picked(Near(p));
+            Assert.Equal(PickMode.None, vm.Pick);
+        }
+        for (int i = 0; i < points.Length; i += 1000) Assert.True((vm.Cloud![i] - points[i]).Length < 0.003, $"{vm.Cloud[i]} should be {points[i]}");
+
+        // The crop box follows a quarter turn exactly, and a wrong surface keeps the command on.
+        vm.ToggleCrop();
+        vm.DragCrop(new(new(1, 0.5, -0.1), new(2, 1.8, 1)), finished: true);
+        int inside = vm.Cloud!.CountInside(vm.CropBox!.Value);
+        vm.TurnQuarter();
+        Assert.True((vm.CropBox!.Value.Min - new Vec3(-1.8, 1, -0.1)).Length < 1e-9 && (vm.CropBox.Value.Max - new Vec3(-0.5, 2, 1)).Length < 1e-9);
+        Assert.InRange(vm.Cloud.CountInside(vm.CropBox.Value), inside - 5, inside + 5);
+        vm.Pick = PickMode.Wall;
+        vm.Picked(Near(new(2, 1, 0)));
+        Assert.True(vm.IsError && vm.PickWall);
+        vm.Pick = PickMode.None;
+
+        // What is exported is what is shown: the pose of the scan is the frame, the crop is in the same frame.
+        inside = vm.Cloud.CountInside(vm.CropBox.Value);
+        Assert.True(await vm.ExportAsync(folder["r.e57"]), vm.Status);
+        var scan = Assert.Single(new E57TestFile(folder["r.e57"]).Scans);
+        Assert.Equal(inside, (int)scan.Element("points")!.Attribute("recordCount")!);
+        var t = scan.Element("pose")!.Element("translation")!;
+        Assert.Equal(vm.Frame.T.X, double.Parse(t.Element("x")!.Value, CultureInfo.InvariantCulture), 9);
+
+        for (int i = 0; i < 4; i++) vm.Undo();
+        Assert.Equal(straight, vm.Frame);
+        vm.Undo();
+        Assert.False(vm.CanUndo || vm.IsFrameChanged);
+        Assert.Equal(10, changes.Count); // five changes and five undos
+    }
+
+    [Fact]
     public void Language_changes_texts_and_numbers()
     {
         var vm = new MainViewModel();
@@ -102,13 +167,15 @@ public class AppTests
     private static string ThisFile([CallerFilePath] string path = "") => path;
 
     /// <summary>One station, 10 × 10 × 10 points 100 mm apart, stored in the scanner's frame (Y down).</summary>
-    private static void WriteProject(string folder)
+    private static void WriteProject(string folder) =>
+        WriteProject(folder, Enumerable.Range(0, 1000).Select(i => new Vec3(i % 10, i / 10 % 10, i / 100) / 10).ToArray());
+
+    private static void WriteProject(string folder, Vec3[] points)
     {
         using var w = new BinaryWriter(File.Create(Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "filtered")).FullName, "filter1.pcd")));
-        w.Write(Encoding.ASCII.GetBytes("VERSION 0.7\nFIELDS x y z intensity\nSIZE 4 4 4 4\nTYPE F F F F\nCOUNT 1 1 1 1\nWIDTH 1000\nHEIGHT 1\nPOINTS 1000\nDATA binary\n"));
-        for (int i = 0; i < 1000; i++)
+        w.Write(Encoding.ASCII.GetBytes($"VERSION 0.7\nFIELDS x y z intensity\nSIZE 4 4 4 4\nTYPE F F F F\nCOUNT 1 1 1 1\nWIDTH {points.Length}\nHEIGHT 1\nPOINTS {points.Length}\nDATA binary\n"));
+        foreach (var p in points)
         {
-            var p = new Vec3(i % 10, i / 10 % 10, i / 100) / 10;
             w.Write((float)p.X); w.Write((float)-p.Z); w.Write((float)p.Y); w.Write(100f);
         }
     }

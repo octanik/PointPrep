@@ -28,6 +28,25 @@ public readonly record struct Box3(Vec3 Min, Vec3 Max)
     public Box3 Moved(Vec3 d) => new(Min + d, Max + d);
     public Box3 Expanded(double margin) => new(Min - new Vec3(margin, margin, margin), Max + new Vec3(margin, margin, margin));
 
+    /// <summary>
+    /// The box that follows the points when they are moved: the centre goes along, and every side keeps its length on the axis
+    /// that its direction is nearest to after the rotation. Exact for quarter turns.
+    /// </summary>
+    public Box3 Following(RigidTransform t)
+    {
+        var (size, half) = (Size, Vec3.Zero);
+        Vec3[] rows = [t.R0, t.R1, t.R2];
+        var free = new List<int> { 0, 1, 2 };
+        foreach (int axis in Enumerable.Range(0, 3).OrderByDescending(a => Enumerable.Range(0, 3).Max(b => Math.Abs(rows[a][b]))))
+        {
+            int from = free.MaxBy(b => Math.Abs(rows[axis][b]));
+            free.Remove(from);
+            half = half.With(axis, size[from] / 2);
+        }
+        var c = t.Apply(Center);
+        return new(c - half, c + half);
+    }
+
     /// <summary>Compared in single precision, exactly as the viewer's shader does: what is seen is what is exported.</summary>
     public bool Contains(float x, float y, float z) =>
         x >= (float)Min.X && y >= (float)Min.Y && z >= (float)Min.Z && x <= (float)Max.X && y <= (float)Max.Y && z <= (float)Max.Z;

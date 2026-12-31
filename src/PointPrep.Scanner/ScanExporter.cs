@@ -14,7 +14,7 @@ public sealed record ExportOptions
     /// <summary>One point cloud instead of one per station; the panoramas keep their own positions.</summary>
     public bool Merge { get; init; }
     public int PanoramaWidth { get; init; } = 8192;
-    /// <summary>Only the points inside, in the frame of the first station. Panoramas are never cropped.</summary>
+    /// <summary>Only the points inside, in the frame of the exported file. Panoramas are never cropped.</summary>
     public Box3? Crop { get; init; }
     /// <summary>Also save the panoramas as JPEG files here.</summary>
     public string? PanoramaFolder { get; init; }
@@ -29,7 +29,14 @@ public enum ScanWarning { NoCalibration, NoPhotos, NotAligned }
 /// <param name="Panoramas">JPEG by station; null when there is none.</param>
 /// <param name="Warnings">What could not be done and for which station (0 = the whole project).</param>
 public sealed record ProcessedScan(ScanProject Project, IReadOnlyList<RigidTransform> Placements, IReadOnlyList<byte[]?> Panoramas,
-                                   int PanoramaWidth, IReadOnlyList<(ScanWarning Warning, int Station)> Warnings);
+                                   int PanoramaWidth, IReadOnlyList<(ScanWarning Warning, int Station)> Warnings)
+{
+    /// <summary>All stations as one cloud.</summary>
+    public PointCloud Merged() => PointCloud.Merge(Project.Stations.Select((s, i) => s.Cloud.Transformed(Placements[i])).ToList());
+
+    /// <summary>Everything moved to another frame. The points of the stations are shared, not copied.</summary>
+    public ProcessedScan Moved(RigidTransform t) => this with { Placements = Placements.Select(p => t * p).ToArray() };
+}
 
 public readonly record struct ExportResult(int Points, int Scans, int Panoramas);
 

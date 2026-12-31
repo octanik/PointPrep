@@ -76,6 +76,9 @@ public sealed class OrbitCamera
         Yaw = horizontal < 1e-6 ? -MathF.PI / 2 : (float)Math.Atan2(towardViewer.Y, towardViewer.X);
     }
 
+    /// <summary>The scene was moved: the same spot stays in the middle of the view.</summary>
+    public void Follow(RigidTransform change) => Target = ToVector3(change.Apply(ToVec3(Target)));
+
     public void Fit(Box3 box, double width, double height)
     {
         float radius = Math.Max(0.05f, (float)box.Size.Length / 2);
