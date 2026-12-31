@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using PointPrep.Core.Geometry;
 using PointPrep.Scanner;
 
 const string Usage = """
@@ -11,6 +12,7 @@ const string Usage = """
 
     Options
       --merge                  one point cloud instead of one scan per station
+      --crop <box>             only the points inside x0,y0,z0,x1,y1,z1 (metres, frame of station 1)
       --no-align               keep the station placement stored by the scanner
       --no-color               no point colours
       --no-panorama            no panoramas
@@ -69,6 +71,12 @@ static int Export(string folder, string[] args)
                 if (!int.TryParse(Value(), NumberStyles.None, CultureInfo.InvariantCulture, out int width) || width is < 512 or > 16384 || width % 2 != 0)
                     throw new ArgumentException("The panorama width must be an even number from 512 to 16384.");
                 options = options with { PanoramaWidth = width };
+                break;
+            case "--crop":
+                var v = Value().Split(',').Select(t => double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : double.NaN).ToArray();
+                if (v.Length != 6 || v.Any(d => !double.IsFinite(d)))
+                    throw new ArgumentException("Give the crop box as six numbers: x0,y0,z0,x1,y1,z1.");
+                options = options with { Crop = Box3.FromCorners(new(v[0], v[1], v[2]), new(v[3], v[4], v[5])) };
                 break;
             case "--force": force = true; break;
             default: throw new ArgumentException($"Unknown option '{args[i]}'.");

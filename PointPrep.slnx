@@ -2,9 +2,12 @@
   <Folder Name="/src/">
     <Project Path="src/PointPrep.Core/PointPrep.Core.csproj" />
     <Project Path="src/PointPrep.Scanner/PointPrep.Scanner.csproj" />
+    <Project Path="src/PointPrep.App/PointPrep.App.csproj" />
     <Project Path="src/PointPrep.Cli/PointPrep.Cli.csproj" />
+    <Project Path="src/PointPrep.Viewer/PointPrep.Viewer.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/PointPrep.App.Tests/PointPrep.App.Tests.csproj" />
     <Project Path="tests/PointPrep.Tests/PointPrep.Tests.csproj" />
   </Folder>
 </Solution>

@@ -11,6 +11,11 @@ public readonly record struct Vec3(double X, double Y, double Z)
     public static Vec3 operator *(Vec3 a, double s) => new(a.X * s, a.Y * s, a.Z * s);
     public static Vec3 operator /(Vec3 a, double s) => new(a.X / s, a.Y / s, a.Z / s);
 
+    /// <summary>Coordinate by axis: 0 = X, 1 = Y, 2 = Z.</summary>
+    public double this[int axis] => axis switch { 0 => X, 1 => Y, _ => Z };
+    public Vec3 With(int axis, double v) => axis switch { 0 => this with { X = v }, 1 => this with { Y = v }, _ => this with { Z = v } };
+    public static Vec3 Unit(int axis) => Zero.With(axis, 1);
+
     public double Dot(Vec3 b) => X * b.X + Y * b.Y + Z * b.Z;
     public Vec3 Cross(Vec3 b) => new(Y * b.Z - Z * b.Y, Z * b.X - X * b.Z, X * b.Y - Y * b.X);
     public double LengthSquared => X * X + Y * Y + Z * Z;

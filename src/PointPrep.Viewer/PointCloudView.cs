@@ -1,0 +1,408 @@
+using System.Numerics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.OpenGL;
+using Avalonia.OpenGL.Controls;
+using Avalonia.Rendering;
+using PointPrep.Core;
+using PointPrep.Core.Geometry;
+using static Avalonia.OpenGL.GlConsts;
+
+namespace PointPrep.Viewer;
+
+/// <summary>
+/// Point cloud view: left drag orbits, right or middle drag pans, the wheel zooms. A crop box hides the points outside it in
+/// the vertex shader, so dragging a grip is immediate however large the cloud is.
+/// </summary>
+public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
+{
+    private const double GripSize = 11, GripHit = 13, DragThreshold = 4;
+    private static readonly Vector3[] AxisColors = [new(1, 0.38f, 0.38f), new(0.4f, 0.9f, 0.4f), new(0.4f, 0.62f, 1)];
+    private static readonly Vector3 MoveColor = new(0.95f, 0.95f, 0.95f), HoverColor = new(1, 0.88f, 0.35f), HotColor = new(1, 0.55f, 0.1f);
+
+    // Missing from Avalonia's GlConsts.
+    private const int GL_POINTS = 0, GL_LINES = 1, GL_BLEND = 0x0BE2, GL_SRC_ALPHA = 0x0302, GL_ONE_MINUS_SRC_ALPHA = 0x0303;
+    private static readonly Cursor GripCursor = new(StandardCursorType.Hand);
+
+    private readonly OrbitCamera _camera = new();
+    private PointCloud? _cloud;
+    private Box3 _bounds;
+    private bool _fitPending;
+
+    public PointCloudView() => Focusable = true; // a click ends the editing of a text field
+
+    // OpenGlControlBase draws nothing that Avalonia could hit, so without this the mouse goes through the view.
+    bool ICustomHitTest.HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
+
+    // ---------------- Interface ----------------
+
+    /// <summary>The box changed by its grips; true when the change is finished.</summary>
+    public event Action<Box3, bool>? CropDragged;
+
+    /// <param name="colors">RGBA, 4 bytes per point.</param>
+    public void SetCloud(PointCloud cloud, byte[] colors)
+    {
+        SetColors(colors, cloud.Count);
+        _cloud = cloud;
+        _bounds = cloud.TypicalBounds();
+        _camera.SceneRadius = Math.Max(0.1f, (float)cloud.Bounds().Size.Length);
+        (_positionsDirty, _drag, _hoverGrip) = (true, null, -1);
+        Fit();
+    }
+
+    public void SetColors(byte[] colors) => SetColors(colors, _cloud?.Count ?? 0);
+
+    private void SetColors(byte[] colors, int count)
+    {
+        if (colors.Length != 4 * count) throw new ArgumentException("Four bytes per point are needed.");
+        (_colors, _colorsDirty) = (colors, true);
+        RequestNextFrameRendering();
+    }
+
+    private Box3? _crop;
+    /// <summary>Points outside are hidden; null = everything is shown.</summary>
+    public Box3? Crop
+    {
+        get => _crop;
+        set { _crop = value; if (value == null) _drag = null; RequestNextFrameRendering(); }
+    }
+
+    private bool _cropEditable;
+    /// <summary>Shows the box and its grips.</summary>
+    public bool CropEditable
+    {
+        get => _cropEditable;
+        set { _cropEditable = value; if (!value) CancelDrag(); RequestNextFrameRendering(); }
+    }
+
+    private double _pointSize = 2;
+    public double PointSize
+    {
+        get => _pointSize;
+        set { _pointSize = value; RequestNextFrameRendering(); }
+    }
+
+    public bool Orthographic
+    {
+        get => _camera.Orthographic;
+        set { _camera.Orthographic = value; RequestNextFrameRendering(); }
+    }
+
+    /// <summary>Looks from the given direction; target and zoom stay.</summary>
+    public void LookFrom(Vec3 towardViewer)
+    {
+        _camera.LookFrom(towardViewer);
+        RequestNextFrameRendering();
+    }
+
+    /// <summary>Fits the visible part, that is the crop box or the whole cloud.</summary>
+    public void Fit()
+    {
+        // The size is not known before the first layout: the first frame does it then.
+        _fitPending = Bounds.Width < 1 || Bounds.Height < 1;
+        if (!_fitPending) _camera.Fit(_crop ?? _bounds, Bounds.Width, Bounds.Height);
+        RequestNextFrameRendering();
+    }
+
+    /// <summary>Returns the box to where it was before the grip was taken. False when no grip is held.</summary>
+    public bool CancelDrag()
+    {
+        if (_drag == null) return false;
+        (_drag, var before) = (null, _beforeDrag);
+        Crop = before;
+        CropDragged?.Invoke(before, true);
+        return true;
+    }
+
+    // ---------------- Mouse ----------------
+
+    private Point _down, _last;
+    private bool _orbiting;
+    private BoxDrag? _drag;
+    private Box3 _beforeDrag;
+    private bool _gripReleased; // clicked instead of dragged: the grip follows the mouse until the next click
+    private int _hoverGrip = -1;
+
+    private ViewRay RayAt(Point p) => _camera.Ray(p.X, p.Y, Bounds.Width, Bounds.Height);
+
+    private int GripAt(Point p)
+    {
+        if (!_cropEditable || _crop is not { } box) return -1;
+        var (best, distance) = (-1, GripHit);
+        for (int i = 0; i <= BoxDrag.MoveGrip; i++)
+            if (_camera.Project(BoxDrag.GripPosition(box, i), Bounds.Width, Bounds.Height) is { } s
+                && Point.Distance(new(s.X, s.Y), p) is var d && d < distance)
+                (best, distance) = (i, d);
+        return best;
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        Focus();
+        var point = e.GetCurrentPoint(this);
+        _down = _last = point.Position;
+        _orbiting = false;
+        e.Pointer.Capture(this);
+        if (_drag != null)
+        {
+            if (point.Properties.IsRightButtonPressed) CancelDrag();
+            return;
+        }
+        if (point.Properties.IsLeftButtonPressed && GripAt(_down) is >= 0 and var grip)
+        {
+            _beforeDrag = _crop!.Value;
+            _drag = new BoxDrag(_beforeDrag, grip, RayAt(_down), new(_camera.Forward.X, _camera.Forward.Y, _camera.Forward.Z));
+            _gripReleased = false;
+            RequestNextFrameRendering();
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        var p = e.GetPosition(this);
+        var buttons = e.GetCurrentPoint(this).Properties;
+        var (dx, dy) = (p.X - _last.X, p.Y - _last.Y);
+        _last = p;
+        if (_drag != null && !buttons.IsMiddleButtonPressed)
+        {
+            _drag.MoveTo(RayAt(p));
+            Crop = _drag.Box;
+            CropDragged?.Invoke(_drag.Box, false);
+        }
+        else if (e.Pointer.Captured == this && (buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed))
+        {
+            if (!_orbiting && Point.Distance(p, _down) <= DragThreshold) return;
+            _orbiting = true;
+            if (buttons.IsLeftButtonPressed) _camera.Orbit(dx, dy);
+            else _camera.Pan(dx, dy, Bounds.Height);
+            RequestNextFrameRendering();
+        }
+        else if (GripAt(p) is var grip && grip != _hoverGrip)
+        {
+            _hoverGrip = grip;
+            Cursor = grip >= 0 ? GripCursor : null;
+            RequestNextFrameRendering();
+        }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        e.Pointer.Capture(null);
+        if (_drag == null || e.InitialPressMouseButton != MouseButton.Left) return;
+        if (!_gripReleased && Point.Distance(e.GetPosition(this), _down) <= DragThreshold)
+        {
+            _gripReleased = true;
+            return;
+        }
+        var box = _drag.Box;
+        _drag = null;
+        CropDragged?.Invoke(box, true);
+        RequestNextFrameRendering();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        _camera.Zoom(e.Delta.Y);
+        e.Handled = true;
+        RequestNextFrameRendering();
+    }
+
+    // ---------------- OpenGL ----------------
+
+    private byte[]? _colors;
+    private bool _positionsDirty, _colorsDirty;
+    private int _program, _positionBuffer, _colorBuffer, _overlayBuffer, _vertexArray, _pointCount;
+    private int _uMatrix, _uSize, _uAlpha, _uClip, _uClipMin, _uClipMax;
+    // Not in Avalonia's GlInterface.
+    private unsafe delegate* unmanaged[Stdcall]<int, int, int, void> _drawArrays;
+    private unsafe delegate* unmanaged[Stdcall]<int, int, void> _blendFunc;
+    private unsafe delegate* unmanaged[Stdcall]<int, void> _disable;
+    private unsafe delegate* unmanaged[Stdcall]<int, float, float, float, void> _uniform3;
+
+    private const string VertexShader = """
+        ATTRIBUTE vec3 aPosition;
+        ATTRIBUTE vec3 aColor;
+        uniform mat4 uMatrix;
+        uniform float uSize;
+        uniform float uClip;
+        uniform vec3 uClipMin;
+        uniform vec3 uClipMax;
+        VARYING vec3 vColor;
+        void main() {
+            gl_Position = uMatrix * vec4(aPosition, 1.0);
+            gl_PointSize = uSize;
+            vColor = aColor;
+            // Outside the box: beyond the far plane, so the point is clipped away.
+            if (uClip > 0.5 && (any(lessThan(aPosition, uClipMin)) || any(greaterThan(aPosition, uClipMax))))
+                gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+        }
+
+        """;
+
+    private const string FragmentShader = """
+        VARYING vec3 vColor;
+        uniform float uAlpha;
+        void main() { FRAG_COLOR = vec4(vColor, uAlpha); }
+
+        """;
+
+    /// <summary>GLSL 100 (ES: ANGLE, the default on Windows), 150 (desktop OpenGL 3.2+) or 120.</summary>
+    private string Header(bool fragment)
+    {
+        bool es = GlVersion.Type == GlProfileType.OpenGLES;
+        bool modern = !es && (GlVersion.Major > 3 || GlVersion is { Major: 3, Minor: >= 2 });
+        string version = es ? "#version 100\nprecision highp float;\n" : modern ? "#version 150\n" : "#version 120\n";
+        return version + (modern, fragment) switch
+        {
+            (true, true) => "#define VARYING in\nout vec4 fragColor;\n#define FRAG_COLOR fragColor\n",
+            (true, false) => "#define ATTRIBUTE in\n#define VARYING out\n",
+            (false, true) => "#define VARYING varying\n#define FRAG_COLOR gl_FragColor\n",
+            _ => "#define ATTRIBUTE attribute\n#define VARYING varying\n",
+        };
+    }
+
+    protected override unsafe void OnOpenGlInit(GlInterface gl)
+    {
+        _drawArrays = (delegate* unmanaged[Stdcall]<int, int, int, void>)gl.GetProcAddress("glDrawArrays");
+        _blendFunc = (delegate* unmanaged[Stdcall]<int, int, void>)gl.GetProcAddress("glBlendFunc");
+        _disable = (delegate* unmanaged[Stdcall]<int, void>)gl.GetProcAddress("glDisable");
+        _uniform3 = (delegate* unmanaged[Stdcall]<int, float, float, float, void>)gl.GetProcAddress("glUniform3f");
+
+        int vertex = gl.CreateShader(GL_VERTEX_SHADER), fragment = gl.CreateShader(GL_FRAGMENT_SHADER);
+        Check(gl.CompileShaderAndGetError(vertex, Header(false) + VertexShader));
+        Check(gl.CompileShaderAndGetError(fragment, Header(true) + FragmentShader));
+        _program = gl.CreateProgram();
+        gl.AttachShader(_program, vertex);
+        gl.AttachShader(_program, fragment);
+        gl.BindAttribLocationString(_program, 0, "aPosition");
+        gl.BindAttribLocationString(_program, 1, "aColor");
+        Check(gl.LinkProgramAndGetError(_program));
+        gl.DeleteShader(vertex);
+        gl.DeleteShader(fragment);
+        _uMatrix = gl.GetUniformLocationString(_program, "uMatrix");
+        _uSize = gl.GetUniformLocationString(_program, "uSize");
+        _uAlpha = gl.GetUniformLocationString(_program, "uAlpha");
+        _uClip = gl.GetUniformLocationString(_program, "uClip");
+        _uClipMin = gl.GetUniformLocationString(_program, "uClipMin");
+        _uClipMax = gl.GetUniformLocationString(_program, "uClipMax");
+
+        (_positionBuffer, _colorBuffer, _overlayBuffer) = (gl.GenBuffer(), gl.GenBuffer(), gl.GenBuffer());
+        _vertexArray = gl.GenVertexArray();
+        (_positionsDirty, _colorsDirty) = (_cloud != null, _colors != null); // a new context starts empty
+        if (GlVersion.Type == GlProfileType.OpenGL) gl.Enable(0x8642); // GL_PROGRAM_POINT_SIZE
+
+        static void Check(string? error)
+        {
+            if (!string.IsNullOrEmpty(error)) throw new InvalidOperationException("OpenGL shader: " + error);
+        }
+    }
+
+    protected override void OnOpenGlDeinit(GlInterface gl)
+    {
+        foreach (int buffer in new[] { _positionBuffer, _colorBuffer, _overlayBuffer }) gl.DeleteBuffer(buffer);
+        gl.DeleteVertexArray(_vertexArray);
+        gl.DeleteProgram(_program);
+        _pointCount = 0;
+    }
+
+    protected override unsafe void OnOpenGlRender(GlInterface gl, int fb)
+    {
+        if (_fitPending) Fit();
+        double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        gl.Viewport(0, 0, (int)(Bounds.Width * scaling), (int)(Bounds.Height * scaling));
+        gl.ClearColor(0.12f, 0.14f, 0.17f, 1);
+        gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        gl.BindVertexArray(_vertexArray);
+        if (_positionsDirty && _cloud != null)
+        {
+            fixed (float* p = _cloud.Xyz) Upload(gl, _positionBuffer, p, _cloud.Xyz.Length * sizeof(float));
+            (_positionsDirty, _pointCount) = (false, _cloud.Count);
+        }
+        if (_colorsDirty && _colors != null)
+        {
+            fixed (byte* p = _colors) Upload(gl, _colorBuffer, p, _colors.Length);
+            _colorsDirty = false;
+        }
+        if (_pointCount == 0) return;
+
+        var matrix = _camera.ViewProjection(Bounds.Width, Bounds.Height);
+        gl.UseProgram(_program);
+        gl.UniformMatrix4fv(_uMatrix, 1, false, &matrix);
+        gl.Uniform1f(_uAlpha, 1);
+        gl.Uniform1f(_uSize, (float)(_pointSize * scaling));
+        gl.Uniform1f(_uClip, _crop != null ? 1 : 0);
+        if (_crop is { } c)
+        {
+            _uniform3(_uClipMin, (float)c.Min.X, (float)c.Min.Y, (float)c.Min.Z);
+            _uniform3(_uClipMax, (float)c.Max.X, (float)c.Max.Y, (float)c.Max.Z);
+        }
+        gl.Enable(GL_DEPTH_TEST);
+        gl.BindBuffer(GL_ARRAY_BUFFER, _positionBuffer);
+        gl.VertexAttribPointer(0, 3, GL_FLOAT, 0, 3 * sizeof(float), IntPtr.Zero);
+        gl.BindBuffer(GL_ARRAY_BUFFER, _colorBuffer);
+        gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, 1, 4, IntPtr.Zero);
+        gl.EnableVertexAttribArray(0);
+        gl.EnableVertexAttribArray(1);
+        _drawArrays(GL_POINTS, 0, _pointCount);
+
+        gl.Uniform1f(_uClip, 0);
+        if (_cropEditable && _crop is { } box) DrawBox(gl, box, scaling);
+    }
+
+    /// <summary>Always on top: the box is also seen through the points.</summary>
+    private unsafe void DrawBox(GlInterface gl, Box3 box, double scaling)
+    {
+        var faces = new List<float>();
+        var lines = new List<float>();
+        var grips = new List<float>();
+        foreach (int[] f in (int[][])[[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]])
+            foreach (int k in (int[])[0, 1, 2, 0, 2, 3])
+                Add(faces, box.Corner(f[k]), new(0.45f, 0.75f, 1));
+        for (int e = 0; e < Box3.Edges.Length; e++)
+        {
+            Add(lines, box.Corner(Box3.Edges[e].A), AxisColors[e / 4]);
+            Add(lines, box.Corner(Box3.Edges[e].B), AxisColors[e / 4]);
+        }
+        for (int i = 0; i <= BoxDrag.MoveGrip; i++) Add(grips, BoxDrag.GripPosition(box, i), Vector3.Zero);
+        for (int i = 0; i <= BoxDrag.MoveGrip; i++)
+            Add(grips, BoxDrag.GripPosition(box, i), i == _drag?.Grip ? HotColor : _drag == null && i == _hoverGrip ? HoverColor
+                : i == BoxDrag.MoveGrip ? MoveColor : AxisColors[i / 2]);
+
+        _disable(GL_DEPTH_TEST);
+        gl.Enable(GL_BLEND);
+        _blendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gl.Uniform1f(_uAlpha, 0.06f);
+        Draw(faces, GL_TRIANGLES, 0, faces.Count / 6);
+        gl.Uniform1f(_uAlpha, 1);
+        Draw(lines, GL_LINES, 0, lines.Count / 6);
+        // Black square first, then the coloured one: visible on any background.
+        gl.Uniform1f(_uSize, (float)((GripSize + 3) * scaling));
+        Draw(grips, GL_POINTS, 0, grips.Count / 12);
+        gl.Uniform1f(_uSize, (float)(GripSize * scaling));
+        _drawArrays(GL_POINTS, grips.Count / 12, grips.Count / 12);
+        _disable(GL_BLEND);
+        gl.Enable(GL_DEPTH_TEST);
+
+        void Draw(List<float> data, int mode, int first, int count)
+        {
+            fixed (float* p = data.ToArray()) Upload(gl, _overlayBuffer, p, data.Count * sizeof(float));
+            gl.VertexAttribPointer(0, 3, GL_FLOAT, 0, 6 * sizeof(float), IntPtr.Zero);
+            gl.VertexAttribPointer(1, 3, GL_FLOAT, 0, 6 * sizeof(float), 3 * sizeof(float));
+            _drawArrays(mode, first, count);
+        }
+
+        static void Add(List<float> list, Vec3 p, Vector3 c) =>
+            list.AddRange([(float)p.X, (float)p.Y, (float)p.Z, c.X, c.Y, c.Z]);
+    }
+
+    private static unsafe void Upload(GlInterface gl, int buffer, void* data, int bytes)
+    {
+        gl.BindBuffer(GL_ARRAY_BUFFER, buffer);
+        gl.BufferData(GL_ARRAY_BUFFER, bytes, (IntPtr)data, GL_STATIC_DRAW);
+    }
+}

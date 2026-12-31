@@ -9,6 +9,19 @@ namespace PointPrep.Tests;
 
 public class CoreTests
 {
+    [Fact]
+    public void Stray_points_do_not_change_the_typical_bounds()
+    {
+        var xyz = new float[3 * 1000];
+        for (int i = 0; i < 1000; i++) xyz[3 * i] = i / 1000f;
+        (xyz[1], xyz[2]) = (50, -70); // one point far away
+        var cloud = new PointCloud(xyz, new float[1000]);
+        Assert.Equal((50, -70), (cloud.Bounds().Max.Y, cloud.Bounds().Min.Z));
+        var box = cloud.TypicalBounds();
+        Assert.Equal((0, 0), (box.Max.Y, box.Min.Z));
+        Assert.InRange(box.Size.X, 0.98, 1);
+    }
+
     private static void Close(Vec3 expected, Vec3 actual, double tolerance) =>
         Assert.True((expected - actual).Length <= tolerance, $"{actual} is {(expected - actual).Length:G3} from {expected}");
 

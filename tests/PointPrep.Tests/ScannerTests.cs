@@ -81,6 +81,37 @@ public class ScannerTests
     }
 
     [Fact]
+    public void Crop_is_in_the_frame_of_the_first_station()
+    {
+        using var folder = new TempFolder();
+        WriteProject(folder.Path, stations: 2); // station 2 is at (1, 3, -2)
+        var project = ScanProject.Open(folder.Path);
+        var options = new ExportOptions { Align = false, PanoramaWidth = 512 };
+        var scan = ScanExporter.Process(project, options, _ => { });
+
+        // Around the top half of station 2.
+        var box = new Box3(new(-2, 2.5, -2), new(4, 6, 1));
+        var expected = project.Stations.Select((s, i) => s.Cloud.Transformed(scan.Placements[i]).CountInside(box)).ToArray();
+        Assert.True(expected[1] is > 1000 and < 20000);
+        ScanExporter.Write(scan, folder["c.e57"], options with { Crop = box }, _ => { });
+        var file = new E57TestFile(folder["c.e57"]);
+        Assert.Equal(expected.Where(n => n > 0), file.Scans.Select(s => (int)s.Element("points")!.Attribute("recordCount")!));
+
+        // Station 1 is wholly outside: it goes with its panorama, and the other panorama still points to its own scan.
+        var log = new List<string>();
+        var far = ScanExporter.Write(scan, folder["c.e57"], options with { Crop = new(new(-2, 2.1, -4), new(4, 6, 1)) }, log.Add);
+        Assert.Equal((1, 1), (far.Scans, far.Panoramas));
+        Assert.Contains(log, l => l.Contains("Station 1"));
+        file = new E57TestFile(folder["c.e57"]);
+        Assert.Equal(Assert.Single(file.Scans).Element("guid")!.Value, Assert.Single(file.Images).Element("associatedData3DGuid")!.Value);
+
+        // Nothing inside: an error, and the previous file stays.
+        long length = new FileInfo(folder["c.e57"]).Length;
+        Assert.Throws<InvalidDataException>(() => ScanExporter.Write(scan, folder["c.e57"], options with { Crop = new(new(50, 50, 50), new(51, 51, 51)) }, _ => { }));
+        Assert.Equal(length, new FileInfo(folder["c.e57"]).Length);
+    }
+
+    [Fact]
     public void Project_without_calibration_or_photos_is_still_exported()
     {
         using var folder = new TempFolder();

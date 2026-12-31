@@ -34,11 +34,14 @@ public sealed partial class ScanProject
     /// <summary>Null when calib.json is missing: the points can still be exported.</summary>
     public Calibration? Calibration { get; }
 
+    /// <summary>Whether the folder looks like a scanner project; opening it can still fail.</summary>
+    public static bool IsProject(string folder) => Directory.Exists(System.IO.Path.Combine(folder, "filtered"));
+
     public static ScanProject Open(string folder)
     {
         folder = System.IO.Path.GetFullPath(folder);
         string filtered = System.IO.Path.Combine(folder, "filtered");
-        if (!Directory.Exists(filtered))
+        if (!IsProject(folder))
             throw new InvalidDataException($"'{folder}' is not a scan project: the 'filtered' folder is missing.");
 
         var clouds = new SortedDictionary<int, string>();

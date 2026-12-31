@@ -1,0 +1,127 @@
+using System.ComponentModel;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using PointPrep.App.Localization;
+using PointPrep.Core.Geometry;
+using PointPrep.Scanner;
+
+namespace PointPrep.App;
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        View.CropDragged += (box, finished) => Vm.DragCrop(box, finished);
+        PointSize.ValueChanged += (_, e) => View.PointSize = e.NewValue;
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.AddDragOverHandler(this, (_, e) =>
+        {
+            e.DragEffects = Vm.IsIdle && DroppedFolder(e) != null ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        });
+        DragDrop.AddDropHandler(this, async (_, e) =>
+        {
+            e.Handled = true;
+            if (DroppedFolder(e) is { } folder) await OpenFolderAsync(folder);
+        });
+        // Before the controls: a focused button would take Enter, a number field would take the letters.
+        AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+    }
+
+    private MainViewModel Vm => (MainViewModel)DataContext!;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainViewModel vm) vm.PropertyChanged += OnViewModelChanged;
+    }
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(MainViewModel.CropBox) or nameof(MainViewModel.Crop))
+        {
+            View.Crop = Vm.CropBox;
+            View.CropEditable = Vm.IsCropEditing;
+        }
+        if (e.PropertyName == nameof(MainViewModel.ColorModeIndex)) View.SetColors(Vm.Colors());
+    }
+
+    public async Task OpenFolderAsync(string folder)
+    {
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        // The user may well point at 'filtered' or 'Station1' inside the project.
+        if (!ScanProject.IsProject(folder) && Path.GetDirectoryName(folder) is { } parent && ScanProject.IsProject(parent)) folder = parent;
+        if (!await Vm.OpenAsync(folder)) return;
+        View.SetCloud(Vm.Cloud!, Vm.Colors());
+        AppSettings.Update(s => s with { ScanFolder = Path.GetDirectoryName(folder) });
+    }
+
+    private async void OnOpen(object? sender, RoutedEventArgs e) => await OpenAsync();
+    private async void OnExport(object? sender, RoutedEventArgs e) => await ExportAsync();
+    private void OnCrop(object? sender, RoutedEventArgs e) => Vm.ToggleCrop();
+    private void OnRemoveCrop(object? sender, RoutedEventArgs e) => Vm.RemoveCrop();
+    private void OnFit(object? sender, RoutedEventArgs e) => View.Fit();
+    private void OnTop(object? sender, RoutedEventArgs e) => View.LookFrom(Vec3.Unit(2));
+    private void OnFront(object? sender, RoutedEventArgs e) => View.LookFrom(-Vec3.Unit(1));
+    private void OnRight(object? sender, RoutedEventArgs e) => View.LookFrom(Vec3.Unit(0));
+    private void OnOrtho(object? sender, RoutedEventArgs e) => View.Orthographic = Ortho.IsChecked == true;
+
+    private void OnLanguage(object? sender, RoutedEventArgs e)
+    {
+        var localizer = Localizer.Instance;
+        localizer.Language = localizer.Language == Localizer.Finnish ? Localizer.English : Localizer.Finnish;
+        AppSettings.Update(s => s with { Language = localizer.Language });
+        // A closed combo box keeps the text it showed until something is selected again.
+        foreach (var box in (ComboBox[])[ColorBox, LayoutBox])
+        {
+            int selected = box.SelectedIndex;
+            box.SelectedIndex = -1;
+            box.SelectedIndex = selected;
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        if (Vm.IsBusy) return;
+        var start = AppSettings.Load().ScanFolder is { } last ? await StorageProvider.TryGetFolderFromPathAsync(last) : null;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = Localizer.Instance["Open.Title"], SuggestedStartLocation = start });
+        if (folders is [var folder, ..] && folder.TryGetLocalPath() is { } path) await OpenFolderAsync(path);
+    }
+
+    private async Task ExportAsync()
+    {
+        if (!Vm.CanExport) return;
+        // Next to the project folder, not in it: the scanner's folder is left as it is.
+        var file = await StorageProvider.SaveFilePickerAsync(new()
+        {
+            Title = Localizer.Instance["Export.Title"],
+            SuggestedFileName = Vm.SuggestedFileName,
+            SuggestedStartLocation = Path.GetDirectoryName(Vm.Scan!.Project.Folder) is { } parent ? await StorageProvider.TryGetFolderFromPathAsync(parent) : null,
+            DefaultExtension = "e57",
+            FileTypeChoices = [new FilePickerFileType(Localizer.Instance["Export.FileType"]) { Patterns = ["*.e57"] }],
+        });
+        if (file?.TryGetLocalPath() is { } path) await Vm.ExportAsync(path);
+    }
+
+    private async void OnShortcut(object? sender, KeyEventArgs e)
+    {
+        bool typing = FocusManager?.GetFocusedElement() is TextBox;
+        switch (e.Key, e.KeyModifiers)
+        {
+            case (Key.O, KeyModifiers.Control): e.Handled = true; await OpenAsync(); break;
+            case (Key.E, KeyModifiers.Control): e.Handled = true; await ExportAsync(); break;
+            case (Key.Escape, KeyModifiers.None): e.Handled = View.CancelDrag(); break;
+            // Enter in a number field belongs to the field.
+            case (Key.Enter, KeyModifiers.None) when !typing && Vm.IsCropEditing: e.Handled = true; Vm.AcceptCrop(); break;
+            case (Key.R, KeyModifiers.None) when !typing: e.Handled = true; Vm.ToggleCrop(); break;
+            case (Key.F, KeyModifiers.None) when !typing: e.Handled = true; View.Fit(); break;
+            case (Key.O, KeyModifiers.None) when !typing: e.Handled = true; Ortho.IsChecked = Ortho.IsChecked != true; break;
+        }
+    }
+
+    private static string? DroppedFolder(DragEventArgs e) =>
+        e.DataTransfer.TryGetFiles()?.OfType<IStorageFolder>().Select(f => f.TryGetLocalPath()).FirstOrDefault(p => p != null);
+}

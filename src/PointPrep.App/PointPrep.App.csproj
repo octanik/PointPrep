@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>PointPrep</AssemblyName>
+    <RootNamespace>PointPrep.App</RootNamespace>
+    <!-- Numbers follow the language of the user interface. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.0.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.0.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PointPrep.Scanner\PointPrep.Scanner.csproj" />
+    <ProjectReference Include="..\PointPrep.Viewer\PointPrep.Viewer.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\Strings.fi-FI.json" LogicalName="Strings.fi-FI.json" WithCulture="false" />
+    <EmbeddedResource Include="Localization\Strings.en-US.json" LogicalName="Strings.en-US.json" WithCulture="false" />
+  </ItemGroup>
+</Project>
