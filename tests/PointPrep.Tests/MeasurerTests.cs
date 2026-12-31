@@ -74,6 +74,29 @@ public class MeasurerTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [Fact]
+    public void Corners_beside_a_narrow_surface_do_not_pull_it()
+    {
+        // The ends of a cabinet, 280 mm wide and 2000 mm apart. Other surfaces go on from their edges, to different sides.
+        var random = new Random(7);
+        var xyz = new List<float>();
+        double Noise() => 0.0012 * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+        void Add(double x, double y, double z) => xyz.AddRange([(float)(x + Noise()), (float)(y + Noise()), (float)z]);
+        for (double z = 0; z < 0.7; z += 0.005)
+        {
+            for (double x = 0; x < 0.28; x += 0.005) { Add(x, 0, z); Add(0.28 + x, 2, z); }
+            for (double d = 0; d < 0.3; d += 0.005) { Add(0, -d, z); Add(0.28, d, z); Add(0.28, 2 - d, z); Add(0.56, 2 + d, z); }
+        }
+        var cloud = new PointCloud([.. xyz], new float[xyz.Count / 3]);
+        var errors = new List<double>();
+        foreach (double x in new[] { 0.03, 0.09, 0.15, 0.21, 0.25 })
+            foreach (double u in new[] { 0.31, 0.37, 0.43, 0.49, 0.53 })
+                foreach (double z in new[] { 0.2, 0.35, 0.5 })
+                    errors.Add(1000 * (Measurer.Surfaces(cloud, new(x, 0, z), new(u, 2, 0.35)).Result!.Value.Distance - 2));
+        output.WriteLine($"error: {errors.Min():F1} ... {errors.Max():F1} mm");
+        Assert.True(errors.Max(Math.Abs) < 1.5, $"error: {errors.Min():F1} ... {errors.Max():F1} mm");
+    }
+
+    [Fact]
     public void Surfaces_side_by_side_at_different_depths()
     {
         // A wall and beside it the doors of a cabinet 330 mm in front of it. Both are uneven by a millimetre and noisy.

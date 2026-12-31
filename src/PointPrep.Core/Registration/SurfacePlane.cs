@@ -7,7 +7,8 @@ namespace PointPrep.Core.Registration;
 /// <param name="Rms">Distance of the points from the plane in metres.</param>
 public readonly record struct SurfacePlane(Vec3 Point, Vec3 Normal, double Rms)
 {
-    private const double MaxRoughness = 0.012;
+    private const double MaxRoughness = 0.012, Outlier = 3.5, MinGate = 0.003;
+    private const int MaxPoints = 20000, Rounds = 6;
     /// <summary>
     /// Growing steps: how far, how thick, and the cosine of the largest turn. The first small plane may have only some tens of
     /// noisy points and be more than 10 degrees off, so the next one may turn it a lot. After that a turn means another surface.
@@ -43,26 +44,61 @@ public readonly record struct SurfacePlane(Vec3 Point, Vec3 Normal, double Rms)
 
     private static SurfacePlane? Fit(PointCloud cloud, Vec3 seed, double radius, SurfacePlane? near, double band)
     {
-        // Sums relative to the seed keep the precision.
-        var total = new double[10];
-        Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, cloud.Count), () => new double[10], (range, _, s) =>
+        var found = new List<int>();
+        Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, Math.Max(1, cloud.Count)), () => new List<int>(), (range, _, mine) =>
         {
-            for (int i = range.Item1; i < range.Item2; i++)
+            for (int i = range.Item1; i < Math.Min(range.Item2, cloud.Count); i++)
             {
-                var d = cloud[i] - seed;
-                if (d.LengthSquared > radius * radius) continue;
+                if ((cloud[i] - seed).LengthSquared > radius * radius) continue;
                 if (near is { } n && Math.Abs((cloud[i] - n.Point).Dot(n.Normal)) > band) continue;
-                s[0]++; s[1] += d.X; s[2] += d.Y; s[3] += d.Z;
-                s[4] += d.X * d.X; s[5] += d.X * d.Y; s[6] += d.X * d.Z; s[7] += d.Y * d.Y; s[8] += d.Y * d.Z; s[9] += d.Z * d.Z;
+                mine.Add(i);
             }
-            return s;
-        }, s => { lock (total) for (int k = 0; k < 10; k++) total[k] += s[k]; });
+            return mine;
+        }, mine => { lock (found) found.AddRange(mine); });
+        found.Sort(); // the same result every time
+        // A part of a large surface is as good as all of it.
+        int step = Math.Max(1, found.Count / MaxPoints);
+        var points = new Vec3[(found.Count + step - 1) / step];
+        for (int k = 0; k < points.Length; k++) points[k] = cloud[found[k * step]] - seed;
 
-        double c = total[0];
-        if (c < 12) return null;
-        var m = new Vec3(total[1], total[2], total[3]) / c;
-        double xx = total[4] / c - m.X * m.X, xy = total[5] / c - m.X * m.Y, xz = total[6] / c - m.X * m.Z,
-               yy = total[7] / c - m.Y * m.Y, yz = total[8] / c - m.Y * m.Z, zz = total[9] / c - m.Z * m.Z;
+        if (Fit(points, seed, radius, null, 0) is not { } plane) return null;
+        if (near == null) return plane;
+        // The band also catches the beginning of other surfaces at the corners, and they would turn a narrow surface. The noise of
+        // the surface itself tells what belongs to it: the median does not mind that a part of the points is something else.
+        var off = new double[points.Length];
+        for (int round = 0; round < Rounds; round++)
+        {
+            for (int k = 0; k < points.Length; k++) off[k] = Math.Abs((points[k] + seed - plane.Point).Dot(plane.Normal));
+            Array.Sort(off);
+            double gate = Math.Clamp(Outlier * 1.4826 * off[off.Length / 2], MinGate, band);
+            if (Fit(points, seed, radius, plane, gate) is not { } next) break;
+            plane = next;
+        }
+        return plane;
+    }
+
+    /// <param name="points">Relative to the seed, which keeps the precision.</param>
+    /// <param name="near">The weight falls to zero at <paramref name="gate"/> from this plane; null = all weigh the same.</param>
+    private static SurfacePlane? Fit(Vec3[] points, Vec3 seed, double radius, SurfacePlane? near, double gate)
+    {
+        double c = 0, x = 0, y = 0, z = 0, xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+        int used = 0;
+        foreach (var d in points)
+        {
+            double w = 1;
+            if (near is { } n)
+            {
+                double e = (d + seed - n.Point).Dot(n.Normal) / gate;
+                if (Math.Abs(e) >= 1) continue;
+                w = (1 - e * e) * (1 - e * e);
+            }
+            used++;
+            c += w; x += w * d.X; y += w * d.Y; z += w * d.Z;
+            xx += w * d.X * d.X; xy += w * d.X * d.Y; xz += w * d.X * d.Z; yy += w * d.Y * d.Y; yz += w * d.Y * d.Z; zz += w * d.Z * d.Z;
+        }
+        if (used < 12) return null;
+        var m = new Vec3(x, y, z) / c;
+        (xx, xy, xz, yy, yz, zz) = (xx / c - m.X * m.X, xy / c - m.X * m.Y, xz / c - m.X * m.Z, yy / c - m.Y * m.Y, yz / c - m.Y * m.Z, zz / c - m.Z * m.Z);
         var (value, normal) = SurfaceNormals.SmallestEigen(xx, xy, xz, yy, yz, zz);
         value = Math.Max(value, 0);
         // The middle eigenvalue from the invariants: small for a line of points, which does not define a plane.
