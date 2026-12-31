@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Geometry, point cloud IO and registration. Deliberately free of external dependencies. -->
+</Project>

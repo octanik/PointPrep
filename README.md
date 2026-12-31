@@ -1,0 +1,54 @@
+# PointPrep
+
+*Working name.* Turns the project folder of a small station laser scanner into a clean, coloured **E57** file,
+without the vendor's desktop software. The result opens in Autodesk ReCap, CloudCompare and other point cloud programs.
+
+What it does today (command line):
+
+- reads the project folder as the scanner writes it: points, station placements, factory calibration and photos
+- refines the placement of the stations (point-to-plane ICP)
+- colours the points from the original photos, taking into account what each camera can really see
+- renders a 360° panorama per station from the same photos
+- writes one E57 with a scan and a panorama per station, or everything merged into one cloud
+
+Planned: a desktop application with a crop box, levelling, alignment to walls and a freely chosen origin, and reading the
+dense raw data of the scanner.
+
+## Supported scanners
+
+Tested with one device only: model code `JMK8` (sold as Owl). See [docs/scanner-format.md](docs/scanner-format.md).
+This project is not affiliated with the manufacturer.
+
+## Use
+
+Requires the .NET 10 SDK.
+
+```
+dotnet run --project src/PointPrep.Cli -c Release -- info   <project folder>
+dotnet run --project src/PointPrep.Cli -c Release -- export <project folder> -o scan.e57
+```
+
+`--merge` writes a single cloud, `--save-panoramas <dir>` also saves the panoramas as JPEG. Run without arguments for all options.
+The project folder is only read, never changed.
+
+## Limits
+
+- The scanner's ready-made point clouds contain nothing closer than 0.5 m and are sparser than the raw data.
+- The photos do not cover the area straight below the scanner and a small area straight above it. Those points take their
+  colour from another station, or stay grey.
+- Edges of near objects can be ragged in the panorama.
+
+## Structure
+
+| Project | Contents |
+|---|---|
+| `PointPrep.Core` | geometry, PCD reader, E57 writer, station alignment; no dependencies |
+| `PointPrep.Scanner` | scanner folder, camera model, colouring, panoramas (SkiaSharp) |
+| `PointPrep.Cli` | `pointprep` command |
+
+Tests use synthetic data only: `dotnet test tests/PointPrep.Tests`. Never commit real scans; they contain photos and device
+serial numbers.
+
+## License
+
+MIT

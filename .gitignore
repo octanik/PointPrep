@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+TestResults/
+
+# Scans and exports never belong in the repository (photos of private places, device serial numbers).
+S_*/
+*.e57
+*.pcd
+*.bag
+*.ply
+*.pts
+*.rcp
+*.rcs
+/out/

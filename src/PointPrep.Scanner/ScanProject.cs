@@ -1,0 +1,115 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using PointPrep.Core;
+using PointPrep.Core.Geometry;
+using PointPrep.Core.IO;
+
+namespace PointPrep.Scanner;
+
+/// <param name="Angle">Rotation of the scanner head in degrees when the photo was taken.</param>
+public sealed record Photo(string Path, string Camera, double Angle);
+
+/// <param name="Cloud">Points in the station frame: metres, Z up, origin at the scanner.</param>
+/// <param name="Placement">Station frame to the frame of the first station, as aligned by the scanner.</param>
+public sealed record Station(int Number, PointCloud Cloud, RigidTransform Placement, IReadOnlyList<Photo> Photos)
+{
+    public string Name => $"Station {Number}";
+}
+
+/// <summary>
+/// A project folder exactly as the scanner writes it (see docs/scanner-format.md). Only files made by the scanner are read;
+/// the folder is never modified.
+/// </summary>
+public sealed partial class ScanProject
+{
+    /// <summary>The scanner stores Y down; here Z is up: (x, y, z) → (x, z, −y).</summary>
+    private static readonly RigidTransform ToZUp = new(new(1, 0, 0), new(0, 0, 1), new(0, -1, 0), Vec3.Zero);
+
+    private ScanProject(string folder, IReadOnlyList<Station> stations, Calibration? calibration) =>
+        (Folder, Stations, Calibration) = (folder, stations, calibration);
+
+    public string Folder { get; }
+    public string Name => new DirectoryInfo(Folder).Name;
+    public IReadOnlyList<Station> Stations { get; }
+    /// <summary>Null when calib.json is missing: the points can still be exported.</summary>
+    public Calibration? Calibration { get; }
+
+    public static ScanProject Open(string folder)
+    {
+        folder = System.IO.Path.GetFullPath(folder);
+        string filtered = System.IO.Path.Combine(folder, "filtered");
+        if (!Directory.Exists(filtered))
+            throw new InvalidDataException($"'{folder}' is not a scan project: the 'filtered' folder is missing.");
+
+        var clouds = new SortedDictionary<int, string>();
+        var links = new List<(int From, int To, RigidTransform T)>();
+        foreach (string file in Directory.EnumerateFiles(filtered))
+        {
+            string name = System.IO.Path.GetFileName(file);
+            if (CloudName().Match(name) is { Success: true } c) clouds[Number(c.Groups[1])] = file;
+            else if (LinkName().Match(name) is { Success: true } l)
+                links.Add((Number(l.Groups[1]), Number(l.Groups[2]), ToZUp * ReadTransform(file) * ToZUp.Inverse()));
+        }
+        if (clouds.Count == 0) throw new InvalidDataException($"No station point clouds (filter1.pcd …) in '{filtered}'.");
+
+        var placed = Place(clouds.Keys.ToArray(), links);
+        var stations = clouds.AsParallel().AsOrdered().Select(c =>
+        {
+            var cloud = PcdReader.Read(c.Value);
+            if (cloud.Count == 0) throw new InvalidDataException($"Station {c.Key} has no points.");
+            return new Station(c.Key, cloud.Transformed(ToZUp), placed[c.Key], FindPhotos(folder, c.Key));
+        }).ToList();
+
+        string calibration = System.IO.Path.Combine(folder, "calibration", "calib.json");
+        return new ScanProject(folder, stations, File.Exists(calibration) ? Calibration.Read(calibration) : null);
+    }
+
+    /// <summary>Chains the pairwise links to the first station.</summary>
+    private static Dictionary<int, RigidTransform> Place(int[] numbers, List<(int From, int To, RigidTransform T)> links)
+    {
+        var placed = new Dictionary<int, RigidTransform> { [numbers[0]] = RigidTransform.Identity };
+        for (bool added = true; added;)
+        {
+            added = false;
+            foreach (var (from, to, t) in links)
+            {
+                if (placed.TryGetValue(to, out var a)) added |= placed.TryAdd(from, a * t);
+                else if (placed.TryGetValue(from, out var b)) added |= placed.TryAdd(to, b * t.Inverse());
+            }
+        }
+        var missing = numbers.Where(n => !placed.ContainsKey(n)).ToArray();
+        return missing.Length == 0 ? placed : throw new InvalidDataException(
+            $"The scanner has not linked station {string.Join(", ", missing)} to station {numbers[0]} (filterN_to_filterM.txt is missing).");
+    }
+
+    private static List<Photo> FindPhotos(string folder, int station)
+    {
+        string root = System.IO.Path.Combine(folder, $"Station{station}");
+        if (!Directory.Exists(root)) return [];
+        return Directory.EnumerateFiles(root, "camera_*.jpg", SearchOption.AllDirectories)
+            .Select(f => (File: f, Match: PhotoName().Match(System.IO.Path.GetFileName(f))))
+            .Where(f => f.Match.Success)
+            .Select(f => new Photo(f.File, f.Match.Groups[1].Value, Number(f.Match.Groups[2]) / 10.0))
+            .OrderBy(p => p.Camera, StringComparer.Ordinal).ThenBy(p => p.Angle).ToList();
+    }
+
+    private static RigidTransform ReadTransform(string path)
+    {
+        try
+        {
+            return RigidTransform.FromMatrix(File.ReadAllText(path)
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray());
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            throw new InvalidDataException($"{System.IO.Path.GetFileName(path)}: {e.Message}", e);
+        }
+    }
+
+    private static int Number(Group g) => int.Parse(g.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"^filter(\d{1,4})\.pcd$", RegexOptions.IgnoreCase)] private static partial Regex CloudName();
+    [GeneratedRegex(@"^filter(\d{1,4})_to_filter(\d{1,4})\.txt$", RegexOptions.IgnoreCase)] private static partial Regex LinkName();
+    [GeneratedRegex(@"^camera_([a-z]+)_(\d{1,5})_\d+\.jpg$", RegexOptions.IgnoreCase)] private static partial Regex PhotoName();
+}

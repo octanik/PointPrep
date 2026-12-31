@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PointPrep.Core/PointPrep.Core.csproj" />
+    <Project Path="src/PointPrep.Scanner/PointPrep.Scanner.csproj" />
+    <Project Path="src/PointPrep.Cli/PointPrep.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PointPrep.Tests/PointPrep.Tests.csproj" />
+  </Folder>
+</Solution>
