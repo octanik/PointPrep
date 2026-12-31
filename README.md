@@ -12,6 +12,7 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - refines the placement of the stations (point-to-plane ICP)
 - colours the points from the original photos, taking into account what each camera can really see
 - renders a 360° panorama per station from the same photos
+- thins the points computed from the raw data to 5 mm, or to 3 mm for small things such as thin pipes
 - levels the floors and turns the walls parallel to the axes, automatically or from a clicked floor and wall
 - sets the origin by clicking: a point, or X, Y and Z separately from walls and the floor
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres

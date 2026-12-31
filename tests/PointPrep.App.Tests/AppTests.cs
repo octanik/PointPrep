@@ -58,10 +58,14 @@ public class AppTests
         // The other source of points gives the same here; without raw data there is nothing to choose from.
         vm.TurnQuarter();
         vm.SourceIndex = 1;
+        Assert.True(vm.NeedsReload);
+        Assert.True(await vm.ReloadAsync(), vm.Status);
+        Assert.Equal((PointSource.Raw, ScanProject.DenseSpacing, false), (vm.Scan!.Project.Source, vm.Scan.Project.Spacing, vm.NeedsReload));
+        vm.SourceIndex = 2;
         var reload = vm.ReloadAsync();
         vm.SourceIndex = 0; // too late: the points are already on their way
         Assert.True(await reload, vm.Status);
-        Assert.Equal(1, vm.SourceIndex);
+        Assert.Equal(2, vm.SourceIndex);
         Assert.True(vm.IsFrameChanged && vm.CanUndo && vm.Scan!.Project.Source == PointSource.Filtered);
         Assert.Single(vm.Warnings.Split('\n'));
         vm.Undo();
@@ -133,7 +137,7 @@ public class AppTests
         // Turned with the scan, measured again from the other source, and removed one by one.
         vm.TurnQuarter();
         Assert.True((vm.Measurements[0].Delta - new Vec3(0, 2, 0)).Length < 1e-4);
-        vm.SourceIndex = 1;
+        vm.SourceIndex = 2;
         Assert.True(await vm.ReloadAsync(), vm.Status);
         Assert.Equal(2, vm.Measurements.Count);
         Assert.True((vm.Measurements[0].Delta - new Vec3(0, 2, 0)).Length < 1e-4);
@@ -142,6 +146,12 @@ public class AppTests
         Assert.Equal(MeasureKind.Points, Assert.Single(vm.Measurements).Kind);
         Assert.True(await vm.OpenAsync(folder.Path), vm.Status);
         Assert.False(vm.HasMeasurements);
+
+        // When the points cannot be read again, the list goes back to what is shown.
+        Directory.Move(folder["filtered"], folder["gone"]);
+        vm.SourceIndex = 1;
+        Assert.False(await vm.ReloadAsync());
+        Assert.True(vm.SourceIndex == 2 && vm.HasScan && !vm.NeedsReload);
     }
 
     [Fact]

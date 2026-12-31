@@ -106,9 +106,9 @@ public partial class MainWindow : Window
 
     private async void ReloadPoints()
     {
-        bool scannerPoints = Vm.SourceIndex == 1;
-        AppSettings.Update(s => s with { ScannerPoints = scannerPoints });
-        if (Vm.Scan is { } scan && (scan.Project.Source == PointSource.Filtered) != scannerPoints && await Vm.ReloadAsync())
+        int source = Vm.SourceIndex;
+        AppSettings.Update(s => s with { DensePoints = source == 1, ScannerPoints = source == 2 });
+        if (Vm.NeedsReload && await Vm.ReloadAsync())
             View.SetCloud(Vm.Cloud!, Vm.Colors(), keepView: true);
     }
 

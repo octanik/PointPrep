@@ -211,6 +211,8 @@ public class RawDataTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.InRange(raw.Cloud.Count, 100_000, 900_000);
         Assert.True(Enumerable.Range(0, raw.Cloud.Count).Count(i => OffTheWalls(raw.Cloud[i]) > 0.002) < 0.01 * raw.Cloud.Count);
         Assert.Equal(7, Open(PointSource.Filtered).Cloud.Count);
+        // The test room has few raw points for its size, a real scan about doubles.
+        Assert.True(ScanProject.Open(folder.Path, PointSource.Raw, ScanProject.DenseSpacing).Stations[0].Cloud.Count > 1.1 * raw.Cloud.Count);
 
         // The points of the scanner are not needed then, and the raw data is not needed for them.
         Pcd(1000);

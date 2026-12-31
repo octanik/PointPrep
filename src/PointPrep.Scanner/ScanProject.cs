@@ -37,9 +37,11 @@ public sealed partial class ScanProject
     private static readonly RigidTransform ToZUp = new(new(1, 0, 0), new(0, 0, 1), new(0, -1, 0), Vec3.Zero);
 
     public const double DefaultSpacing = 0.005;
+    /// <summary>For small things such as thin pipes: about twice the points of the default, the same noise.</summary>
+    public const double DenseSpacing = 0.003;
 
-    private ScanProject(string folder, IReadOnlyList<Station> stations, Calibration? calibration, PointSource source) =>
-        (Folder, Stations, Calibration, Source) = (folder, stations, calibration, source);
+    private ScanProject(string folder, IReadOnlyList<Station> stations, Calibration? calibration, PointSource source, double spacing) =>
+        (Folder, Stations, Calibration, Source, Spacing) = (folder, stations, calibration, source, spacing);
 
     public string Folder { get; }
     public string Name => new DirectoryInfo(Folder).Name;
@@ -48,6 +50,8 @@ public sealed partial class ScanProject
     public Calibration? Calibration { get; }
     /// <summary>What was asked for; <see cref="Station.RawProblem"/> tells about exceptions.</summary>
     public PointSource Source { get; }
+    /// <summary>Distance between the points in metres; means nothing to the points of the scanner.</summary>
+    public double Spacing { get; }
 
     /// <summary>How the calibration of the lidar was refined, by the number of the station. Without the stations that do not use
     /// the raw data or have too few surfaces for it.</summary>
@@ -94,7 +98,7 @@ public sealed partial class ScanProject
             }
             stations.Add(new Station(number, cloud, placed[number], FindPhotos(folder, number)) { RawProblem = problem });
         }
-        return new ScanProject(folder, stations, calibration, source) { Refinements = refinements };
+        return new ScanProject(folder, stations, calibration, source, spacing) { Refinements = refinements };
     }
 
     private static Dictionary<int, LidarRefinement> Refine(string folder, IEnumerable<int> stations, RigidTransform lidar)

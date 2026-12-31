@@ -61,6 +61,7 @@
           <ComboBox x:Name="SourceBox" SelectedIndex="{Binding SourceIndex}" IsEnabled="{Binding IsIdle}" Width="200"
                     ToolTip.Tip="{Binding [Source.Tip], Source={x:Static loc:Localizer.Instance}}">
             <ComboBoxItem Content="{Binding [Source.Raw], Source={x:Static loc:Localizer.Instance}}" />
+            <ComboBoxItem Content="{Binding [Source.Dense], Source={x:Static loc:Localizer.Instance}}" />
             <ComboBoxItem Content="{Binding [Source.Scanner], Source={x:Static loc:Localizer.Instance}}" />
           </ComboBox>
           <Border Classes="separator" Margin="4,0" />
