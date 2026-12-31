@@ -8,6 +8,15 @@ namespace PointPrep.Core.Registration;
 public readonly record struct SurfacePlane(Vec3 Point, Vec3 Normal, double Rms)
 {
     private const double MaxRoughness = 0.012;
+    /// <summary>
+    /// Growing steps: how far, how thick, and the cosine of the largest turn. The first small plane may have only some tens of
+    /// noisy points and be more than 10 degrees off, so the next one may turn it a lot. After that a turn means another surface.
+    /// </summary>
+    private static readonly (double Radius, double Band, double Turn)[] Steps =
+    [
+        (0.08, 0.02, 0.94), (0.08, 0.02, 0.98), (0.15, 0.02, 0.996), (0.15, 0.015, 0.996), (0.4, 0.015, 0.996), (0.4, 0.012, 0.996),
+        (1, 0.012, 0.996), (1, 0.01, 0.996), (2, 0.01, 0.996), (2, 0.01, 0.996),
+    ];
 
     /// <summary>
     /// First a small neighbourhood, then as much of the same surface as there is up to 2 m away: the larger the area, the
@@ -22,11 +31,11 @@ public readonly record struct SurfacePlane(Vec3 Point, Vec3 Normal, double Rms)
         foreach (double radius in (double[])[0.04, 0.08])
             if ((plane = Fit(cloud, seed, radius, null, 0)) != null) break;
         if (plane == null) return null;
-        foreach (var (radius, band) in ((double, double)[])[(0.15, 0.02), (0.15, 0.015), (0.4, 0.015), (0.4, 0.012), (1, 0.012), (1, 0.01), (2, 0.01), (2, 0.01)])
+        foreach (var (radius, band, turn) in Steps)
         {
             if (radius > maxRadius) break;
             // The surface ends or curves: keep what was found so far.
-            if (Fit(cloud, seed, radius, plane, band) is not { } next || Math.Abs(next.Normal.Dot(plane.Value.Normal)) < 0.996) break;
+            if (Fit(cloud, seed, radius, plane, band) is not { } next || Math.Abs(next.Normal.Dot(plane.Value.Normal)) < turn) break;
             (plane, reached) = (next, radius);
         }
         return reached >= minRadius ? plane : null;

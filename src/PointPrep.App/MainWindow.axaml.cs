@@ -62,7 +62,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.ColorModeIndex)) View.SetColors(Vm.Colors());
     }
 
-    private static MeasureMark Mark(Measurement m) => new(m.From, m.To, MainViewModel.MeasureText(m));
+    private static MeasureMark Mark(Measurement m) => new(m.From, m.To, MainViewModel.MeasureText(m)) { Extension = m.Extension, Normal = m.Normal };
 
     private int _previewPoint = -1;
     private bool _previewBusy;

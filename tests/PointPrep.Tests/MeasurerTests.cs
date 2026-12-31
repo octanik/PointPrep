@@ -1,10 +1,11 @@
+using PointPrep.Core.Registration;
 using PointPrep.Core;
 using PointPrep.Core.Geometry;
 using PointPrep.Core.Measuring;
 
 namespace PointPrep.Tests;
 
-public class MeasurerTests
+public class MeasurerTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     /// <summary>
     /// A cupboard 967 mm wide (x) with walls of a real scan: 1.5 mm noise and 5 mm between the points. In front of the right
@@ -55,6 +56,48 @@ public class MeasurerTests
         Assert.Equal(0.967, Measurer.Across(Cupboard, At(0.967, 0.3, 0.6), new(0.4, -1, 0.5)).Result!.Value.Distance, 0.0006);
         // Two clicks at different heights: still at right angles to the walls and not along the clicks.
         Assert.Equal(0.967, Measurer.Surfaces(Cupboard, At(0, 0.3, 0.2), At(0.967, 0.3, 0.8)).Result!.Value.Distance, 0.0006);
+    }
+
+    [Fact]
+    public void Few_noisy_points_do_not_tilt_the_surface()
+    {
+        // A rough wall far from the scanner: a point per centimetre and 5.5 mm of noise.
+        var random = new Random(3);
+        double Noise() => 0.0055 * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+        var xyz = new List<float>();
+        for (int i = 0; i < 15000; i++) xyz.AddRange([(float)(1.5 * random.NextDouble()), (float)Noise(), (float)random.NextDouble()]);
+        var cloud = new PointCloud([.. xyz], new float[xyz.Count / 3]);
+        var tilts = Enumerable.Range(0, cloud.Count).Where(i => cloud[i].X is > 0.3 and < 1.2 && cloud[i].Z is > 0.3 and < 0.7).Take(150)
+            .Select(i => SurfacePlane.FitAt(cloud, cloud[i], maxRadius: 0.4) is { } p ? Math.Acos(Math.Min(1, Math.Abs(p.Normal.Y))) * 180 / Math.PI : 90).Order().ToArray();
+        output.WriteLine($"tilt: median {tilts[75]:F2}, worst {tilts[^1]:F2} degrees");
+        Assert.True(tilts[^1] < 1, $"{tilts.Count(t => t >= 1)} of {tilts.Length} are tilted, the worst {tilts[^1]:F1} degrees");
+    }
+
+    [Fact]
+    public void Surfaces_side_by_side_at_different_depths()
+    {
+        // A wall and beside it the doors of a cabinet 330 mm in front of it. Both are uneven by a millimetre and noisy.
+        var random = new Random(5);
+        double Noise() => 0.001 * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
+        double Wave(double x, double z) => 0.001 * Math.Sin(9 * x + 1) * Math.Cos(7 * z);
+        var xyz = new List<float>();
+        for (double x = 0; x < 2.4; x += 0.006)
+            for (double z = 0; z < 0.9; z += 0.006)
+                if (x is < 1.1 or > 1.2) xyz.AddRange([(float)x, (float)((x < 1.15 ? 0 : -0.33) + Wave(x, z) + Noise()), (float)z]);
+        var cloud = new PointCloud([.. xyz], new float[xyz.Count / 3]);
+        Vec3 Seed(double x, double z) => new(x, x < 1.15 ? 0 : -0.33, z);
+
+        foreach (var (a, b) in new[] { (Seed(0.8, 0.3), Seed(1.4, 0.6)), (Seed(0.3, 0.7), Seed(2.1, 0.2)), (Seed(0.9, 0.5), Seed(1.9, 0.5)) })
+        {
+            var m = Measurer.Surfaces(cloud, a, b).Result!.Value;
+            output.WriteLine($"{m.Distance * 1000:F2} mm, {m.Angle:F2} degrees");
+            Assert.Equal(0.33, m.Distance, 0.003);
+            // The other way round the same, and the line is where the second click was.
+            Assert.Equal(m.Distance, Measurer.Surfaces(cloud, b, a).Result!.Value.Distance, 1e-6);
+            Assert.True((m.To - b).Length < 0.003 && (m.Extension!.Value - a).Length < 0.003);
+            Assert.True(Math.Abs((m.From - m.Extension.Value).Dot(m.Normal)) < 1e-9); // the extension runs along the surface
+        }
+        Assert.Null(Measurer.Across(Cupboard, At(0, 0.3, 0.5), new(0.4, -1, 0.5)).Result!.Value.Extension);
     }
 
     [Fact]

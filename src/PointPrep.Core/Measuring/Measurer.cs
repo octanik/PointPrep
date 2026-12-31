@@ -19,11 +19,21 @@ public enum MeasureKind
 /// <param name="Angle">Degrees between the two surfaces; NaN when the result does not rest on two surfaces.</param>
 public readonly record struct Measurement(MeasureKind Kind, Vec3 From, Vec3 To, double Angle)
 {
+    /// <summary>The clicked place on the first surface when it is not at the start of the line: the surface is extended from
+    /// there to <see cref="From"/>.</summary>
+    public Vec3? Extension { get; init; }
+
+    /// <summary>Direction of the two surfaces; zero when there are none.</summary>
+    public Vec3 Normal { get; init; }
+
     public double Distance => (To - From).Length;
     public Vec3 Delta => To - From;
     public bool IsBetweenSurfaces => !double.IsNaN(Angle);
 
-    public Measurement Moved(RigidTransform t) => this with { From = t.Apply(From), To = t.Apply(To) };
+    public Measurement Moved(RigidTransform t) => this with
+    {
+        From = t.Apply(From), To = t.Apply(To), Normal = t.Rotate(Normal), Extension = Extension is { } e ? t.Apply(e) : null,
+    };
 }
 
 public enum MeasureProblem { NotFlat, NothingOpposite, NotParallel }
@@ -35,7 +45,7 @@ public enum MeasureProblem { NotFlat, NothingOpposite, NotParallel }
 public static class Measurer
 {
     // The plane is local, as a tape measure is: a sheet metal wall may bulge by some millimetres over its length.
-    private const double Patch = 0.15, MinGap = 0.03, MaxGap = 50, Depth = 0.02, MaxAngle = 10;
+    private const double Patch = 0.15, MinGap = 0.03, MaxGap = 50, Depth = 0.02, MaxAngle = 10, MinAside = 0.01;
     private const int MinHits = 5;
 
     /// <summary>The flat surface around a point, no larger than what a measurement should rest on.</summary>
@@ -43,10 +53,23 @@ public static class Measurer
 
     public static Measurement Points(Vec3 a, Vec3 b) => new(MeasureKind.Points, a, b, double.NaN);
 
-    /// <summary>From the surface at <paramref name="a"/> at right angles to the surface at <paramref name="b"/>.</summary>
+    /// <summary>
+    /// Between two parallel surfaces at right angles to them. They may face each other or lie side by side at different depths,
+    /// like a wall and the door of a cabinet on it. The line is drawn at <paramref name="b"/>.
+    /// </summary>
     public static (Measurement? Result, MeasureProblem Problem) Surfaces(PointCloud cloud, Vec3 a, Vec3 b)
     {
         if (SurfaceAt(cloud, a) is not { } p || SurfaceAt(cloud, b) is not { } q) return (null, MeasureProblem.NotFlat);
+        // Side by side: an error in the direction grows with the way from one to the other, so it is taken from as large a part of
+        // the surfaces as is flat. The places themselves stay local.
+        // Across the mean of the normals, so that the order of the clicks does not matter.
+        double aside = Aside(q.Point - p.Point, (p.Normal + (q.Normal.Dot(p.Normal) < 0 ? -q.Normal : q.Normal)).Normalized());
+        if (aside > Patch)
+        {
+            double reach = Math.Clamp(aside, 0.4, 2);
+            if (SurfacePlane.FitAt(cloud, a, maxRadius: reach) is { } wideP) p = p with { Normal = wideP.Normal };
+            if (SurfacePlane.FitAt(cloud, b, maxRadius: reach) is { } wideQ) q = q with { Normal = wideQ.Normal };
+        }
         return Between(MeasureKind.Surfaces, p, q) is { } m ? (m, default) : (null, MeasureProblem.NotParallel);
     }
 
@@ -74,10 +97,16 @@ public static class Measurer
         var other = q.Normal.Dot(p.Normal) < 0 ? -q.Normal : q.Normal;
         double angle = Math.Atan2(p.Normal.Cross(other).Length, p.Normal.Dot(other)) * 180 / Math.PI;
         if (angle > MaxAngle) return null;
-        // Along the mean of the normals, so that it does not matter which one was clicked first.
+        // Along the mean of the normals: it does not matter which one was clicked first, and when the surfaces are not quite
+        // parallel, the result is the mean of the distances at the two places.
         var n = (p.Normal + other).Normalized();
-        return new(kind, p.Point, p.Point + n * ((q.Point - p.Point).Dot(other) / n.Dot(other)), angle);
+        var step = n * (q.Point - p.Point).Dot(n);
+        // The laser starts from where it was put; between two places the line is at the second one.
+        return kind == MeasureKind.Across ? new(kind, p.Point, p.Point + step, angle) { Normal = n }
+            : new(kind, q.Point - step, q.Point, angle) { Normal = n, Extension = Aside(q.Point - p.Point, n) > MinAside ? p.Point : null };
     }
+
+    private static double Aside(Vec3 d, Vec3 normal) => (d - normal * d.Dot(normal)).Length;
 
     /// <summary>The nearest group of points in a beam: a stray point alone does not stop it.</summary>
     private static Vec3? FirstHit(PointCloud cloud, Vec3 from, Vec3 direction, double radius, Box3? visible)

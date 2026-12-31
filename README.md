@@ -8,7 +8,7 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - reads the project folder as the scanner writes it: raw data, station placements, factory calibration and photos
 - computes the points from the raw data: denser and less noisy than the ready-made clouds, and also closer than 0.5 m
 - corrects the calibration of the lidar from the scan itself, so that walls do not become double
-- measures: one click gives the distance from a surface to what is opposite, like a laser distance meter; also between two surfaces or two points
+- measures: one click gives the distance from a surface to what is opposite, like a laser distance meter; also between two parallel planes, facing each other or side by side at different depths, or two points
 - refines the placement of the stations (point-to-plane ICP)
 - colours the points from the original photos, taking into account what each camera can really see
 - renders a 360° panorama per station from the same photos

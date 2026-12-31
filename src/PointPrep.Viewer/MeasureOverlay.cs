@@ -7,15 +7,23 @@ using PointPrep.Core.Geometry;
 namespace PointPrep.Viewer;
 
 /// <param name="Text">Empty for a line without a label.</param>
-public sealed record MeasureMark(Vec3 From, Vec3 To, string Text);
+public sealed record MeasureMark(Vec3 From, Vec3 To, string Text)
+{
+    /// <summary>A thin dashed line from here to <see cref="From"/>: the measured surface goes on to there.</summary>
+    public Vec3? Extension { get; init; }
+    /// <summary>Direction of the measured surfaces; zero when there are none.</summary>
+    public Vec3 Normal { get; init; }
+}
 
 /// <summary>Dimension lines with their texts, drawn over the point cloud view: OpenGL has no fonts. Takes no input.</summary>
 public sealed class MeasureOverlay : Control
 {
-    private const double Tick = 7;
+    private const double Tick = 7, PatchSize = 0.1;
     private static readonly IBrush Yellow = new SolidColorBrush(Color.FromRgb(255, 214, 64)), Plate = new SolidColorBrush(Color.FromArgb(215, 16, 18, 22));
     private static readonly IPen Shadow = new Pen(new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), 4), Line = new Pen(Yellow, 2),
-                                 Dashed = new Pen(Yellow, 2, new DashStyle([4, 3], 0));
+                                 Dashed = new Pen(Yellow, 2, new DashStyle([4, 3], 0)),
+                                 Thin = new Pen(Yellow, 1.5, new DashStyle([6, 5], 0)), Outline = new Pen(Yellow, 1.5);
+    private static readonly IBrush Tint = new SolidColorBrush(Color.FromArgb(50, 255, 214, 64));
 
     public MeasureOverlay() => (IsHitTestVisible, ClipToBounds) = (false, true);
 
@@ -47,13 +55,41 @@ public sealed class MeasureOverlay : Control
     {
         if (_view == null) return;
         foreach (var m in _marks) Draw(context, m, Line);
-        if (_preview is { } p) Draw(context, p, Dashed);
+        if (_preview is { } p)
+        {
+            // What the result rests on: a piece of both surfaces.
+            Patch(context, p.Extension ?? p.From, p.Normal);
+            Patch(context, p.To, p.Normal);
+            Draw(context, p, Dashed);
+        }
         if (_start is { } s && _view.Segment(s, s) is { } at) context.DrawEllipse(Yellow, new Pen(Brushes.Black), at.From, 5, 5);
+    }
+
+    /// <summary>A square on a surface, upright when the surface is.</summary>
+    private void Patch(DrawingContext context, Vec3 center, Vec3 normal)
+    {
+        if (normal == Vec3.Zero) return;
+        var u = Vec3.Unit(Math.Abs(normal.Z) < 0.9 ? 2 : 0).Cross(normal).Normalized() * PatchSize;
+        var v = normal.Cross(u);
+        var corners = new Point[4];
+        Vec3[] places = [center - u - v, center + u - v, center + u + v, center - u + v];
+        for (int i = 0; i < 4; i++)
+        {
+            if (_view!.Segment(places[i], places[i]) is not { } s) return;
+            corners[i] = s.From;
+        }
+        context.DrawGeometry(Tint, Outline, new PolylineGeometry([.. corners, corners[0]], true));
     }
 
     private void Draw(DrawingContext context, MeasureMark mark, IPen pen)
     {
         if (_view!.Segment(mark.From, mark.To) is not { } s) return;
+        if (mark.Extension is { } e && _view.Segment(e, mark.From) is { } x)
+        {
+            context.DrawLine(Shadow, x.From, x.To);
+            context.DrawLine(Thin, x.From, x.To);
+            context.DrawEllipse(Yellow, new Pen(Brushes.Black), x.From, 3.5, 3.5);
+        }
         var along = new Vector(s.To.X - s.From.X, s.To.Y - s.From.Y);
         var across = along.Length > 1 ? new Vector(-along.Y, along.X) / along.Length * Tick : new Vector(0, Tick);
         foreach (var p in (IPen[])[Shadow, pen])
