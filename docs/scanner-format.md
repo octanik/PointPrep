@@ -45,7 +45,12 @@ another fixed mount per camera, turned by the same head angle.
   correction from the scan itself, on hundreds of flat pieces of 16 cm. Two numbers are enough: the beams start 12.9 mm
   farther along the spin axis of the lidar and their elevation is 0.16 degrees lower. Two stations gave the same separately
   (13.0 and 12.8 mm), and the correction from one removed the double walls of the other. Afterwards 90 % of the pieces agree
-  within 2.1 mm. This is one scanner; the correction is solved again for every project.
+  within 2.1 mm. This is one scanner; the correction is solved again for every station.
+- The angle of the head is also slightly off, by up to 0.02 to 0.06 degrees over a turn, differently at every station, so
+  `LidarRefiner` solves the first harmonic of it (two more numbers) per station. Checked on pieces that were left out of the
+  solution, the two sightings of surfaces seen at an angle differ by 0.75 mm instead of 1.2 mm (mean of the medians of five stations; the
+  worst station 2.3 to 0.9 mm). Surfaces seen straight on do not change. An error that is the same in both sightings cannot be
+  seen this way: a column of 192 mm still appears about 9 mm to the side from one station 3.2 m away, for an unknown reason.
 
 How the points are made: the angle is a line fitted to ±60 ms of motor samples; returns between two surfaces (the beam hit an
 edge) are dropped; every 5 mm one point is kept and moved along its line of sight onto a plane fitted to the returns within 5 to

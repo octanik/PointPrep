@@ -61,10 +61,10 @@ public sealed class RawStation
 
     /// <summary>All measured points in the station frame (Z up), without thinning.</summary>
     /// <param name="lidar">Lidar to the head frame at angle 0, see <see cref="Calibration.Lidar"/>.</param>
-    public PointCloud Points(RigidTransform lidar, BeamCorrection beam = default)
+    public PointCloud Points(RigidTransform lidar, LidarCorrection correction = default)
     {
         var parts = new PointCloud[_sweeps.Count];
-        Parallel.For(0, parts.Length, i => parts[i] = Assemble(_sweeps[i], lidar, beam));
+        Parallel.For(0, parts.Length, i => parts[i] = Assemble(_sweeps[i], lidar, correction));
         return PointCloud.Merge(parts);
     }
 
@@ -123,7 +123,7 @@ public sealed class RawStation
         return sweep;
     }
 
-    private PointCloud Assemble(Sweep s, RigidTransform lidar, BeamCorrection beam)
+    private PointCloud Assemble(Sweep s, RigidTransform lidar, LidarCorrection correction)
     {
         var xyz = new List<float>(3 * s.Points.Length);
         var intensity = new List<float>(s.Points.Length);
@@ -138,8 +138,8 @@ public sealed class RawStation
             if (before > jump && after > jump || before < -jump && after < -jump) continue;
             double angle = _head.At(s.Time + s.Offset[i]) * Math.PI / 180;
             if (double.IsNaN(angle)) continue;
-            var p = lidar.Apply(beam.Apply(s.Points[i]));
-            var (sin, cos) = Math.SinCos(angle);
+            var p = lidar.Apply(correction.Apply(s.Points[i]));
+            var (sin, cos) = Math.SinCos(correction.Head(angle));
             p = toStation.Rotate(new(cos * p.X + sin * p.Z, p.Y, cos * p.Z - sin * p.X));
             xyz.Add((float)p.X);
             xyz.Add((float)p.Y);

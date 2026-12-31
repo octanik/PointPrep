@@ -57,10 +57,17 @@ public static class ScanExporter
             warnings.Add((ScanWarning.NoRawData, s.Number));
             log($"Warning: {s.Name} uses the points of the scanner, because its raw data cannot be used: {s.RawProblem}");
         }
-        if (project.Refinement is { } r)
-            log($"Lidar calibration refined on {r.Patches} flat pieces: beams moved {r.Beam.Shift * 1000:F1} mm and turned {r.Beam.Elevation * 180 / Math.PI:F2} degrees; " +
+        foreach (var (number, r) in project.Refinements)
+        {
+            var c = r.Correction;
+            log($"Station {number}: lidar calibration refined on {r.Patches} flat pieces: beams moved {c.Shift * 1000:F1} mm and turned {c.Elevation * 180 / Math.PI:F2} degrees, " +
+                $"head angle up to {Math.Sqrt(c.TurnCos * c.TurnCos + c.TurnSin * c.TurnSin) * 180 / Math.PI:F2} degrees off; " +
                 $"the two sightings of a surface differ by {r.After * 1000:F1} mm instead of {r.Before * 1000:F1} mm");
-        else if (project.Source == PointSource.Raw && stations.Any(s => s.RawProblem == null))
+        }
+        if (project.Refinements.Count > 0)
+            foreach (var s in stations.Where(s => s.RawProblem == null && !project.Refinements.ContainsKey(s.Number)))
+                log($"{s.Name} has too few flat surfaces of its own, so its lidar calibration is the mean of the other stations");
+        if (project.Refinements.Count == 0 && project.Source == PointSource.Raw && stations.Any(s => s.RawProblem == null))
         {
             warnings.Add((ScanWarning.NotRefined, 0));
             log("Warning: there are too few flat surfaces to refine the calibration of the lidar, so walls may look double.");
