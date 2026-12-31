@@ -392,7 +392,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         if (_fitPending) Fit();
         double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         gl.Viewport(0, 0, (int)(Bounds.Width * scaling), (int)(Bounds.Height * scaling));
-        gl.ClearColor(0.067f, 0.078f, 0.106f, 1);
+        gl.ClearColor(42 / 255f, 42 / 255f, 42 / 255f, 1); // the same grey as the panels around the view
         gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         gl.BindVertexArray(_vertexArray);
         if (_positionsDirty && _cloud != null)
