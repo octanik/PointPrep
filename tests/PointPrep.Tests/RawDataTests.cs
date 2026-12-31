@@ -104,7 +104,7 @@ public class RawDataTests(Xunit.Abstractions.ITestOutputHelper output)
     private static readonly Lazy<byte[]> RoomBag = new(() => ScanRoom(160).ToArray());
 
     /// <summary>A lidar in a 4 × 3 × 2.5 m room (station frame, Z up), as the scanner records it.</summary>
-    private static BagFile ScanRoom(int sweeps, bool ringsFirst = false)
+    private static BagFile ScanRoom(int sweeps, bool ringsFirst = false, BeamCorrection beam = default)
     {
         const int rings = 16, columns = 400;
         const double speed = 24;
@@ -117,11 +117,11 @@ public class RawDataTests(Xunit.Abstractions.ITestOutputHelper output)
             var points = Enumerable.Range(0, rings * columns).Select(i =>
             {
                 double offset = 0.1 * i / (rings * columns), azimuth = 2 * Math.PI * (i / rings) / columns, elevation = (-10 + 2.6 * (i % rings)) * Math.PI / 180;
-                var beam = new Vec3(Math.Cos(elevation) * Math.Cos(azimuth), Math.Cos(elevation) * Math.Sin(azimuth), Math.Sin(elevation));
+                Vec3 Beam(double e) => new(Math.Cos(e) * Math.Cos(azimuth), Math.Cos(e) * Math.Sin(azimuth), Math.Sin(e));
                 var turn = RigidTransform.FromRotationVector(new(0, Angle(start + offset) * Math.PI / 180, 0), Vec3.Zero);
                 var toStation = Calibration.StationToHead.Inverse() * turn * Lidar;
-                double range = InRoom(toStation.T, toStation.Rotate(beam));
-                return i % 97 == 0 ? (new Vec3(double.NaN, double.NaN, double.NaN), 0f, offset) : (beam * range, 51f, offset);
+                double range = InRoom(toStation.Apply(new(0, 0, beam.Shift)), toStation.Rotate(Beam(elevation + beam.Elevation)));
+                return i % 97 == 0 ? (new Vec3(double.NaN, double.NaN, double.NaN), 0f, offset) : (Beam(elevation) * range, 51f, offset);
             }).ToArray();
             bag.AddSweep(1000 + start, rings, points, ringsFirst);
         }
@@ -140,7 +140,7 @@ public class RawDataTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         using var folder = new TempFolder();
         File.WriteAllBytes(folder["t.bag"], RoomBag.Value);
-        var cloud = RawStation.Read(folder["t.bag"], Lidar);
+        var cloud = RawStation.Read(folder["t.bag"]).Points(Lidar);
         Assert.InRange(cloud.Count, 850_000, 1_030_000);
         var errors = Enumerable.Range(0, cloud.Count).Select(i => OffTheWalls(cloud[i])).Order().ToArray();
         output.WriteLine($"median {errors[errors.Length / 2] * 1000:F2} mm, 99 % {errors[errors.Length * 99 / 100] * 1000:F2} mm, max {errors[^1] * 1000:F2} mm");
@@ -154,8 +154,29 @@ public class RawDataTests(Xunit.Abstractions.ITestOutputHelper output)
             var empty = new BagFile();
             empty.AddAngle(1, 0);
             File.WriteAllBytes(folder["t.bag"], empty.ToArray());
-            RawStation.Read(folder["t.bag"], Lidar);
+            RawStation.Read(folder["t.bag"]);
         });
+    }
+
+    [Fact]
+    public void Error_of_the_calibration_is_found_from_the_scan_itself()
+    {
+        using var folder = new TempFolder();
+        var truth = new BeamCorrection(0.013, -0.003);
+        File.WriteAllBytes(folder["t.bag"], ScanRoom(160, beam: truth).ToArray());
+        var station = RawStation.Read(folder["t.bag"]);
+        double Worst(PointCloud c) => Enumerable.Range(0, c.Count).Select(i => OffTheWalls(c[i])).Order().ElementAt(c.Count * 95 / 100);
+        Assert.True(Worst(station.Points(Lidar)) > 0.004);
+
+        var refiner = new LidarRefiner(Lidar);
+        Assert.Null(refiner.Solve());
+        refiner.Add(station);
+        var r = refiner.Solve()!;
+        output.WriteLine($"{r}, 95 % of points {Worst(station.Points(Lidar, r.Beam)) * 1000:F2} mm");
+        Assert.Equal(truth.Shift, r.Beam.Shift, 0.0005);
+        Assert.Equal(truth.Elevation, r.Beam.Elevation, 0.0003);
+        Assert.True(r.Before > 0.008 && r.After < 0.001);
+        Assert.True(Worst(station.Points(Lidar, r.Beam)) < 0.001);
     }
 
     [Fact]

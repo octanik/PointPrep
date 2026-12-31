@@ -6,10 +6,10 @@ using PointPrep.Core.IO;
 namespace PointPrep.Scanner;
 
 /// <summary>
-/// Builds the point cloud of a station from the raw data (StationN/taskN.bag): a spinning 16-ring lidar on a head that turns
-/// about the vertical axis. See docs/scanner-format.md.
+/// The raw data of a station (StationN/taskN.bag) and the point cloud made from it: a spinning 16-ring lidar on a head that
+/// turns about the vertical axis. See docs/scanner-format.md.
 /// </summary>
-public static class RawStation
+public sealed class RawStation
 {
     private const string PointTopic = "/vanjee_points722h", MotorTopic = "/motor/angle";
     private static readonly HashSet<string> Topics = [PointTopic, MotorTopic];
@@ -22,10 +22,13 @@ public static class RawStation
     private const int MaxValues = 40_000_000, MaxAngles = 1_000_000, Sectors = 36;
     private const double MaxDistance = 1000;
 
-    /// <summary>All measured points in the station frame (Z up), without thinning.</summary>
-    /// <param name="lidar">Lidar to the head frame at angle 0, see <see cref="Calibration.Lidar"/>.</param>
+    private readonly List<Sweep> _sweeps;
+    private readonly HeadAngle _head;
+
+    private RawStation(List<Sweep> sweeps, HeadAngle head) => (_sweeps, _head) = (sweeps, head);
+
     /// <exception cref="InvalidDataException">The file is damaged or does not contain a full turn of the head.</exception>
-    public static PointCloud Read(string path, RigidTransform lidar)
+    public static RawStation Read(string path)
     {
         var sweeps = new List<Sweep>();
         var motor = new List<(double, double)>();
@@ -53,9 +56,31 @@ public static class RawStation
         var seen = sweeps.Select(s => head.At(s.Time)).Where(double.IsFinite).Select(a => (int)Math.Floor((a % 360 + 360) % 360 / 360 * Sectors)).ToHashSet();
         if (seen.Count < Sectors) throw new InvalidDataException($"The raw data covers only {360 * seen.Count / Sectors} of 360 degrees.");
 
-        var parts = new PointCloud[sweeps.Count];
-        Parallel.For(0, sweeps.Count, i => parts[i] = Assemble(sweeps[i], head, lidar));
+        return new RawStation(sweeps, head);
+    }
+
+    /// <summary>All measured points in the station frame (Z up), without thinning.</summary>
+    /// <param name="lidar">Lidar to the head frame at angle 0, see <see cref="Calibration.Lidar"/>.</param>
+    public PointCloud Points(RigidTransform lidar, BeamCorrection beam = default)
+    {
+        var parts = new PointCloud[_sweeps.Count];
+        Parallel.For(0, parts.Length, i => parts[i] = Assemble(_sweeps[i], lidar, beam));
         return PointCloud.Merge(parts);
+    }
+
+    /// <summary>Points as the lidar reported them, with the angle of the head in radians. At most about <paramref name="count"/>,
+    /// evenly from the whole turn and from all rings.</summary>
+    public IEnumerable<(Vec3 Point, double Angle)> Samples(int count)
+    {
+        int stride = (int)Math.Max(1, _sweeps.Sum(s => (long)s.Points.Length) / count);
+        foreach (var s in _sweeps)
+            for (int column = 0; column < s.Columns; column += stride)
+            {
+                double angle = _head.At(s.Time + s.Offset[column * s.Rings]) * Math.PI / 180;
+                if (double.IsNaN(angle)) continue;
+                for (int i = column * s.Rings; i < (column + 1) * s.Rings; i++)
+                    if (s.Points[i].LengthSquared is > 0 and var d && double.IsFinite(d)) yield return (s.Points[i], angle);
+            }
     }
 
     /// <param name="Columns">Firings of the rings one after another; Rings values in each.</param>
@@ -98,7 +123,7 @@ public static class RawStation
         return sweep;
     }
 
-    private static PointCloud Assemble(Sweep s, HeadAngle head, RigidTransform lidar)
+    private PointCloud Assemble(Sweep s, RigidTransform lidar, BeamCorrection beam)
     {
         var xyz = new List<float>(3 * s.Points.Length);
         var intensity = new List<float>(s.Points.Length);
@@ -111,9 +136,9 @@ public static class RawStation
             // The same ring one firing earlier and later. Comparisons with a missing neighbour are false.
             double before = r - Range(i - s.Rings), after = Range(i + s.Rings) - r, jump = Math.Max(MixedMinimum, MixedShare * r);
             if (before > jump && after > jump || before < -jump && after < -jump) continue;
-            double angle = head.At(s.Time + s.Offset[i]) * Math.PI / 180;
+            double angle = _head.At(s.Time + s.Offset[i]) * Math.PI / 180;
             if (double.IsNaN(angle)) continue;
-            var p = lidar.Apply(s.Points[i]);
+            var p = lidar.Apply(beam.Apply(s.Points[i]));
             var (sin, cos) = Math.SinCos(angle);
             p = toStation.Rotate(new(cos * p.X + sin * p.Z, p.Y, cos * p.Z - sin * p.X));
             xyz.Add((float)p.X);

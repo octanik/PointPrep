@@ -49,6 +49,9 @@ public sealed partial class ScanProject
     /// <summary>What was asked for; <see cref="Station.RawProblem"/> tells about exceptions.</summary>
     public PointSource Source { get; }
 
+    /// <summary>How the calibration of the lidar was refined; null when the raw data was not used or was not enough for it.</summary>
+    public LidarRefinement? Refinement { get; private init; }
+
     /// <summary>Whether the folder looks like a scanner project; opening it can still fail.</summary>
     public static bool IsProject(string folder) => Directory.Exists(System.IO.Path.Combine(folder, "filtered"));
 
@@ -74,12 +77,13 @@ public sealed partial class ScanProject
         var placed = Place(clouds.Keys.ToArray(), links);
         string calibrationFile = System.IO.Path.Combine(folder, "calibration", "calib.json");
         var calibration = File.Exists(calibrationFile) ? Calibration.Read(calibrationFile) : null;
+        var refinement = source == PointSource.Raw && calibration?.Lidar is { } lidar ? Refine(folder, clouds.Keys, lidar) : null;
         var stations = new List<Station>();
         foreach (var (number, file) in clouds)
         {
             // One at a time: the raw data of a station takes about a gigabyte while it is read.
             string? problem = null;
-            var cloud = source == PointSource.Raw ? ReadRaw(folder, number, calibration, spacing, out problem) : null;
+            var cloud = source == PointSource.Raw ? ReadRaw(folder, number, calibration, refinement?.Beam ?? default, spacing, out problem) : null;
             if (cloud == null)
             {
                 cloud = PcdReader.Read(file).Transformed(ToZUp);
@@ -87,19 +91,34 @@ public sealed partial class ScanProject
             }
             stations.Add(new Station(number, cloud, placed[number], FindPhotos(folder, number)) { RawProblem = problem });
         }
-        return new ScanProject(folder, stations, calibration, source);
+        return new ScanProject(folder, stations, calibration, source) { Refinement = refinement };
     }
 
-    /// <summary>Null and the reason when the raw data cannot be used: the points of the scanner take its place then.</summary>
-    private static PointCloud? ReadRaw(string folder, int station, Calibration? calibration, double spacing, out string? problem)
+    /// <summary>One correction from all stations: they were measured with the same scanner.</summary>
+    private static LidarRefinement? Refine(string folder, IEnumerable<int> stations, RigidTransform lidar)
     {
-        string bag = System.IO.Path.Combine(folder, $"Station{station}", $"task{station}.bag");
+        var refiner = new LidarRefiner(lidar);
+        foreach (int station in stations)
+        {
+            // What is wrong with the file is told when the points are read.
+            try { refiner.Add(RawStation.Read(BagFile(folder, station))); }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { }
+        }
+        return refiner.Solve();
+    }
+
+    private static string BagFile(string folder, int station) => System.IO.Path.Combine(folder, $"Station{station}", $"task{station}.bag");
+
+    /// <summary>Null and the reason when the raw data cannot be used: the points of the scanner take its place then.</summary>
+    private static PointCloud? ReadRaw(string folder, int station, Calibration? calibration, BeamCorrection beam, double spacing, out string? problem)
+    {
+        string bag = BagFile(folder, station);
         problem = !File.Exists(bag) ? $"{System.IO.Path.GetFileName(bag)} is missing"
                 : calibration?.Lidar == null ? "the calibration of the lidar is missing or damaged" : null;
         if (problem != null) return null;
         try
         {
-            var cloud = SurfaceThinner.Thin(RawStation.Read(bag, calibration!.Lidar!.Value), spacing);
+            var cloud = SurfaceThinner.Thin(RawStation.Read(bag).Points(calibration!.Lidar!.Value, beam), spacing);
             if (cloud.Count > 0) return cloud;
             problem = "the raw data has no surfaces";
         }

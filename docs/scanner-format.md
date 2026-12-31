@@ -40,10 +40,14 @@ another fixed mount per camera, turned by the same head angle.
 - The header stamps of both topics share a clock. The recording times of the bag are up to 100 ms late and uneven.
 - The head makes one turn at about 12 degrees per second. In that time a station gets about 5.8 million returns.
 - Distances come in steps of 4 mm and start at 0.27 m. The noise on flat surfaces is 3 to 5 mm (RMS).
-- The lidar sees every direction twice, with the front and the back of its sweep. The two agreed within about a millimetre
-  (median), which checks the angle, the clock and the calibration without any other reference.
+- The lidar sees every direction twice, with the front and the back of its sweep. With the factory calibration the two do not
+  meet: walls that are seen at an angle become two walls 12 to 15 mm apart, also in `filtered/`. `LidarRefiner` finds the
+  correction from the scan itself, on hundreds of flat pieces of 16 cm. Two numbers are enough: the beams start 12.9 mm
+  farther along the spin axis of the lidar and their elevation is 0.16 degrees lower. Two stations gave the same separately
+  (13.0 and 12.8 mm), and the correction from one removed the double walls of the other. Afterwards 90 % of the pieces agree
+  within 2.1 mm. This is one scanner; the correction is solved again for every project.
 
 How the points are made: the angle is a line fitted to ±60 ms of motor samples; returns between two surfaces (the beam hit an
 edge) are dropped; every 5 mm one point is kept and moved along its line of sight onto a plane fitted to the returns within 5 to
 20 mm of that line. Measured in two stations: noise 0.6 to 1.0 mm (RMS) in patches of 12 cm. Systematic errors stay: surfaces
-seen from both stations differ by about 2 mm (median). In a simulation a pipe of 20 mm became 0.3 mm thinner.
+seen from both stations differ by 1.6 mm (median). The inner width of a cupboard, 967 mm with a tape, was 968 to 969 mm. In a simulation a pipe of 20 mm became 0.3 mm thinner.

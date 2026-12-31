@@ -98,6 +98,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 ForgetFrame();
                 _colorMode = cloud.Rgb != null ? ColorMode.Photo : ColorMode.Intensity;
             }
+            else MeasureAgain();
             End("Status.Opened", scan.Project.Name, cloud.Count, scan.Project.Stations.Count);
             return true;
         }

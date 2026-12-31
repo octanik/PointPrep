@@ -22,12 +22,12 @@ public static class SurfaceThinner
         int[] seeds = OnePerVoxel(cloud.Xyz, Enumerable.Range(0, cloud.Count).ToArray(), spacing);
         var xyz = new float[3 * seeds.Length];
         var intensity = new float[seeds.Length];
-        Parallel.For(0, seeds.Length, () => new List<int>(), (k, _, found) =>
+        Parallel.For(0, seeds.Length, () => new Neighbourhood([], []), (k, _, near) =>
         {
-            var (point, value) = Fit(cloud, grid, cloud[seeds[k]], found);
+            var (point, value) = Fit(cloud, grid, cloud[seeds[k]], near);
             (xyz[3 * k], xyz[3 * k + 1], xyz[3 * k + 2]) = ((float)point.X, (float)point.Y, (float)point.Z);
             intensity[k] = value;
-            return found;
+            return near;
         }, _ => { });
 
         // Seeds from the front and the back of the noise have met on the surface: one of them is enough.
@@ -36,8 +36,12 @@ public static class SurfaceThinner
         return new PointCloud([.. kept.SelectMany(k => new[] { xyz[3 * k], xyz[3 * k + 1], xyz[3 * k + 2] })], [.. kept.Select(k => intensity[k])]);
     }
 
-    private static (Vec3 Point, float Intensity) Fit(PointCloud cloud, PointGrid grid, Vec3 seed, List<int> found)
+    /// <summary>Working memory of one thread. The points are kept as they are seen along the line of sight.</summary>
+    private readonly record struct Neighbourhood(List<int> Found, List<(double U, double V, double Depth, float Intensity)> Points);
+
+    private static (Vec3 Point, float Intensity) Fit(PointCloud cloud, PointGrid grid, Vec3 seed, Neighbourhood near)
     {
+        var (found, points) = near;
         var nothing = (new Vec3(double.NaN, double.NaN, double.NaN), 0f);
         if (seed.Length < 1e-6) return nothing;
         var sight = seed.Normalized();
@@ -52,6 +56,13 @@ public static class SurfaceThinner
             var reach = new Vec3(Reach(sight.X), Reach(sight.Y), Reach(sight.Z));
             double Reach(double c) => 2 * Gate * Math.Abs(c) + radius * Math.Sqrt(Math.Max(0, 1 - c * c));
             grid.Collect(seed - reach, seed + reach, found);
+            points.Clear();
+            foreach (int i in found)
+            {
+                var p = cloud[i] - seed;
+                double pu = p.Dot(u), pv = p.Dot(v), pd = p.Dot(sight);
+                if (pu * pu + pv * pv <= radius * radius) points.Add((pu, pv, pd, cloud.Intensity[i]));
+            }
 
             // Plane depth = a + b·u + c·v, refitted a few times with less weight for the points off it.
             // A wider circle starts from the narrower one.
@@ -62,14 +73,13 @@ public static class SurfaceThinner
                 double gate = round == 0 && smaller == null ? 2 * Gate : Gate;
                 double w0 = 0, wu = 0, wv = 0, wd = 0, uu = 0, uv = 0, vv = 0, ud = 0, vd = 0;
                 (used, sumI) = (0, 0);
-                foreach (int i in found)
+                foreach (var (pu, pv, pd, value) in points)
                 {
-                    var p = cloud[i] - seed;
-                    double pu = p.Dot(u), pv = p.Dot(v), pd = p.Dot(sight), e = (pd - a - b * pu - c * pv) / gate;
-                    if (pu * pu + pv * pv > radius * radius || Math.Abs(e) >= 1) continue;
+                    double e = (pd - a - b * pu - c * pv) / gate;
+                    if (Math.Abs(e) >= 1) continue;
                     double w = (1 - e * e) * (1 - e * e);
                     used++;
-                    sumI += w * cloud.Intensity[i];
+                    sumI += w * value;
                     w0 += w; wu += w * pu; wv += w * pv; wd += w * pd;
                     uu += w * pu * pu; uv += w * pu * pv; vv += w * pv * pv; ud += w * pu * pd; vd += w * pv * pd;
                 }

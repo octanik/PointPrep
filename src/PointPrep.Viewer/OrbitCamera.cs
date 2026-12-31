@@ -57,6 +57,20 @@ public sealed class OrbitCamera
         return v.W <= 0 ? null : ((v.X / v.W * 0.5 + 0.5) * width, (0.5 - v.Y / v.W * 0.5) * height);
     }
 
+    /// <summary>A line on the screen; the part behind the camera is cut off. Null when all of it is there.</summary>
+    public ((double X, double Y) From, (double X, double Y) To)? Project(Vec3 a, Vec3 b, double width, double height)
+    {
+        var matrix = ViewProjection(width, height);
+        var p = Vector4.Transform(new Vector4(ToVector3(a), 1), matrix);
+        var q = Vector4.Transform(new Vector4(ToVector3(b), 1), matrix);
+        float near = Orthographic ? 0.5f : Distance * 0.01f;
+        if (p.W < near && q.W < near) return null;
+        if (p.W < near) p = Vector4.Lerp(p, q, (near - p.W) / (q.W - p.W));
+        else if (q.W < near) q = Vector4.Lerp(q, p, (near - q.W) / (p.W - q.W));
+        return (Screen(p), Screen(q));
+        (double, double) Screen(Vector4 v) => ((v.X / v.W * 0.5 + 0.5) * width, (0.5 - v.Y / v.W * 0.5) * height);
+    }
+
     public void Orbit(double dx, double dy)
     {
         Yaw -= (float)dx * 0.008f;

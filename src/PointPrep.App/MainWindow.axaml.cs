@@ -5,7 +5,9 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using PointPrep.App.Localization;
 using PointPrep.Core.Geometry;
+using PointPrep.Core.Measuring;
 using PointPrep.Scanner;
+using PointPrep.Viewer;
 
 namespace PointPrep.App;
 
@@ -15,7 +17,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         View.CropDragged += (box, finished) => Vm.DragCrop(box, finished);
-        View.PointPicked += i => Vm.Picked(i);
+        View.PointPicked += i => { Vm.Picked(i); ShowPreview(-1); };
+        View.PointHovered += ShowPreview;
+        Measures.View = View;
         PointSize.ValueChanged += (_, e) => View.PointSize = e.NewValue;
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, (_, e) =>
@@ -50,10 +54,38 @@ public partial class MainWindow : Window
             View.Crop = Vm.CropBox;
             View.CropEditable = Vm.IsCropEditing && Vm.IsIdle;
         }
-        if (e.PropertyName is null or nameof(MainViewModel.Pick)) View.Picking = Vm.Pick != PickMode.None;
+        if (e.PropertyName is null or nameof(MainViewModel.Pick)) { View.Picking = Vm.Pick != PickMode.None; ShowPreview(-1); }
+        if (e.PropertyName is null or nameof(MainViewModel.Measurements))
+            Measures.Marks = Vm.Measurements.Select(Mark).ToList();
+        if (e.PropertyName is null or nameof(MainViewModel.FirstClick)) Measures.Start = Vm.FirstClick;
         if (e.PropertyName == nameof(MainViewModel.SourceIndex)) ReloadPoints();
         if (e.PropertyName == nameof(MainViewModel.ColorModeIndex)) View.SetColors(Vm.Colors());
     }
+
+    private static MeasureMark Mark(Measurement m) => new(m.From, m.To, MainViewModel.MeasureText(m));
+
+    private int _previewPoint = -1;
+    private bool _previewBusy;
+
+    /// <summary>The result under the mouse before the click; in the background and always for the latest point.</summary>
+    private async void ShowPreview(int index)
+    {
+        _previewPoint = index;
+        if (index < 0) Measures.Preview = null;
+        if (_previewBusy) return;
+        _previewBusy = true;
+        while (_previewPoint is >= 0 and var i)
+        {
+            var result = Vm.Preview(i) is { } measure ? await Task.Run(measure) : null;
+            if (_previewPoint != i) continue;
+            Measures.Preview = result is { } m ? Mark(m) : null;
+            break;
+        }
+        _previewBusy = false;
+    }
+
+    private void OnRemoveMeasurement(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is MeasureRow row) Vm.RemoveMeasurement(row.Number); }
+    private void OnClearMeasurements(object? sender, RoutedEventArgs e) => Vm.ClearMeasurements();
 
     private async void ReloadPoints()
     {
@@ -131,7 +163,12 @@ public partial class MainWindow : Window
         {
             case (Key.O, KeyModifiers.Control): e.Handled = true; await OpenAsync(); break;
             case (Key.E, KeyModifiers.Control): e.Handled = true; await ExportAsync(); break;
-            case (Key.Escape, KeyModifiers.None) when Vm.Pick != PickMode.None: e.Handled = true; Vm.Pick = PickMode.None; break;
+            case (Key.Escape, KeyModifiers.None) when Vm.Pick != PickMode.None:
+                e.Handled = true;
+                if (!Vm.CancelFirstClick()) Vm.Pick = PickMode.None;
+                break;
+            case (Key.M, KeyModifiers.None) when !typing: e.Handled = true; Vm.IsMeasuring = !Vm.IsMeasuring; break;
+            case (Key.Delete, KeyModifiers.None) when !typing: e.Handled = true; Vm.RemoveLastMeasurement(); break;
             case (Key.Escape, KeyModifiers.None): e.Handled = View.CancelDrag(); break;
             case (Key.Z, KeyModifiers.Control) when !typing: e.Handled = true; Vm.Undo(); break;
             // Enter in a number field belongs to the field.

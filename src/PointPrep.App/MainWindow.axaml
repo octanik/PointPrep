@@ -54,6 +54,8 @@
             <ComboBoxItem Content="{Binding [Source.Scanner], Source={x:Static loc:Localizer.Instance}}" />
           </ComboBox>
           <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding HasScan}">
+            <ToggleButton IsChecked="{Binding IsMeasuring}" IsEnabled="{Binding IsIdle}" Content="{Binding [Measure.Button], Source={x:Static loc:Localizer.Instance}}" Margin="0,0,14,0"
+                          ToolTip.Tip="{Binding [Measure.Button.Tip], Source={x:Static loc:Localizer.Instance}}" />
             <Button Click="OnFit" Content="{Binding [View.Fit], Source={x:Static loc:Localizer.Instance}}"
                     ToolTip.Tip="{Binding [View.Fit.Tip], Source={x:Static loc:Localizer.Instance}}" />
             <Button Click="OnTop" Content="{Binding [View.Top], Source={x:Static loc:Localizer.Instance}}" />
@@ -104,6 +106,29 @@
             <TextBlock Text="{Binding [PointSize], Source={x:Static loc:Localizer.Instance}}" VerticalAlignment="Center" Margin="0,0,12,0" />
             <Slider x:Name="PointSize" Minimum="1" Maximum="8" Value="2" />
           </DockPanel>
+
+          <TextBlock Classes="header" Text="{Binding [Measure], Source={x:Static loc:Localizer.Instance}}" />
+          <Grid ColumnDefinitions="*,*,*" Margin="-3,0">
+            <ToggleButton IsChecked="{Binding MeasureAcross}" Content="{Binding [Measure.Across], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="{Binding [Measure.Across.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton Grid.Column="1" IsChecked="{Binding MeasureSurfaces}" Content="{Binding [Measure.Surfaces], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="{Binding [Measure.Surfaces.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton Grid.Column="2" IsChecked="{Binding MeasurePoints}" Content="{Binding [Measure.Points], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="{Binding [Measure.Points.Tip], Source={x:Static loc:Localizer.Instance}}" />
+          </Grid>
+          <StackPanel Classes="panel" IsVisible="{Binding HasMeasurements}" Margin="0,8,0,0">
+            <ItemsControl ItemsSource="{Binding MeasureRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="app:MeasureRow">
+                  <DockPanel Margin="0,2">
+                    <Button DockPanel.Dock="Right" Click="OnRemoveMeasurement" Content="✕" Width="30" Padding="0,4" HorizontalContentAlignment="Center" VerticalAlignment="Top" ToolTip.Tip="{Binding [Measure.Remove], Source={x:Static loc:Localizer.Instance}}" />
+                    <StackPanel>
+                      <TextBlock Text="{Binding Text}" FontWeight="SemiBold" Foreground="#FFD640" />
+                      <TextBlock Classes="muted" Text="{Binding Details}" />
+                    </StackPanel>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Click="OnClearMeasurements" Margin="0,4,0,0" Content="{Binding [Measure.Clear], Source={x:Static loc:Localizer.Instance}}" />
+          </StackPanel>
 
           <TextBlock Classes="header" Text="{Binding [Frame], Source={x:Static loc:Localizer.Instance}}" />
           <Button Click="OnStraighten" Content="{Binding [Frame.Auto], Source={x:Static loc:Localizer.Instance}}"
@@ -168,6 +193,7 @@
 
     <Panel>
       <viewer:PointCloudView x:Name="View" />
+      <viewer:MeasureOverlay x:Name="Measures" />
       <TextBlock IsVisible="{Binding IsEmpty}" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
                  FontSize="18" Opacity="0.6" Text="{Binding [Empty], Source={x:Static loc:Localizer.Instance}}" />
     </Panel>

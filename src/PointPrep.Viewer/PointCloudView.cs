@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
 using Avalonia.Rendering;
+using Avalonia.Threading;
 using PointPrep.Core;
 using PointPrep.Core.Geometry;
 using static Avalonia.OpenGL.GlConsts;
@@ -42,6 +43,17 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
 
     /// <summary>A point was clicked while <see cref="Picking"/>: its index in the cloud.</summary>
     public event Action<int>? PointPicked;
+
+    /// <summary>The point under the mouse changed while <see cref="Picking"/>; -1 = none.</summary>
+    public event Action<int>? PointHovered;
+
+    /// <summary>The camera or the size of the view changed: things drawn over the view must follow.</summary>
+    public event Action? ViewMoved;
+    private Matrix4x4 _shownMatrix;
+
+    /// <summary>A line of the scene on the screen; null when it is behind the camera.</summary>
+    public (Point From, Point To)? Segment(Vec3 a, Vec3 b) => Bounds.Width >= 1 && Bounds.Height >= 1 && _camera.Project(a, b, Bounds.Width, Bounds.Height) is { } s
+        ? (new(s.From.X, s.From.Y), new(s.To.X, s.To.Y)) : null;
 
     /// <param name="keepView">Look at the same place as before instead of the whole cloud.</param>
     /// <param name="colors">RGBA, 4 bytes per point.</param>
@@ -271,6 +283,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
             int i = await Task.Run(() => PointPicker.Pick(cloud, matrix, w, h, at.X, at.Y, crop));
             if (!_picking || cloud != _cloud || i == _hoverPoint) continue;
             _hoverPoint = i;
+            PointHovered?.Invoke(i);
             RequestNextFrameRendering();
         }
         _hoverBusy = false;
@@ -395,6 +408,11 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         if (_pointCount == 0) return;
 
         var matrix = _camera.ViewProjection(Bounds.Width, Bounds.Height);
+        if (matrix != _shownMatrix)
+        {
+            _shownMatrix = matrix;
+            Dispatcher.UIThread.Post(() => ViewMoved?.Invoke()); // not in the middle of drawing
+        }
         gl.UseProgram(_program);
         gl.UniformMatrix4fv(_uMatrix, 1, false, &matrix);
         gl.Uniform1f(_uAlpha, 1);

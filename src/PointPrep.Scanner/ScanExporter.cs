@@ -22,7 +22,7 @@ public sealed record ExportOptions
 
 public enum ScanStage { Aligning, Panoramas, Coloring }
 
-public enum ScanWarning { NoCalibration, NoPhotos, NotAligned, NoRawData }
+public enum ScanWarning { NoCalibration, NoPhotos, NotAligned, NoRawData, NotRefined }
 
 /// <summary>A project that is ready to be shown and exported; the points of its stations are coloured.</summary>
 /// <param name="Placements">Final station placements: station frame to the frame of the first station.</param>
@@ -56,6 +56,14 @@ public static class ScanExporter
             if (s.RawProblem == null) continue;
             warnings.Add((ScanWarning.NoRawData, s.Number));
             log($"Warning: {s.Name} uses the points of the scanner, because its raw data cannot be used: {s.RawProblem}");
+        }
+        if (project.Refinement is { } r)
+            log($"Lidar calibration refined on {r.Patches} flat pieces: beams moved {r.Beam.Shift * 1000:F1} mm and turned {r.Beam.Elevation * 180 / Math.PI:F2} degrees; " +
+                $"the two sightings of a surface differ by {r.After * 1000:F1} mm instead of {r.Before * 1000:F1} mm");
+        else if (project.Source == PointSource.Raw && stations.Any(s => s.RawProblem == null))
+        {
+            warnings.Add((ScanWarning.NotRefined, 0));
+            log("Warning: there are too few flat surfaces to refine the calibration of the lidar, so walls may look double.");
         }
         stage?.Invoke(ScanStage.Aligning);
         var placements = Place(stations, options.Align, log, warnings);

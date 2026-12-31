@@ -14,7 +14,8 @@ public readonly record struct SurfacePlane(Vec3 Point, Vec3 Normal, double Rms)
     /// smaller the effect of noise on the direction. Null when the surroundings are not flat (an edge, clutter, too few points).
     /// </summary>
     /// <param name="minRadius">Null also when the surface does not reach this far.</param>
-    public static SurfacePlane? FitAt(PointCloud cloud, Vec3 seed, double minRadius = 0)
+    /// <param name="maxRadius">Nothing farther away is used, for the shape at this very place.</param>
+    public static SurfacePlane? FitAt(PointCloud cloud, Vec3 seed, double minRadius = 0, double maxRadius = 2)
     {
         double reached = 0;
         SurfacePlane? plane = null;
@@ -23,6 +24,7 @@ public readonly record struct SurfacePlane(Vec3 Point, Vec3 Normal, double Rms)
         if (plane == null) return null;
         foreach (var (radius, band) in ((double, double)[])[(0.15, 0.02), (0.15, 0.015), (0.4, 0.015), (0.4, 0.012), (1, 0.012), (1, 0.01), (2, 0.01), (2, 0.01)])
         {
+            if (radius > maxRadius) break;
             // The surface ends or curves: keep what was found so far.
             if (Fit(cloud, seed, radius, plane, band) is not { } next || Math.Abs(next.Normal.Dot(plane.Value.Normal)) < 0.996) break;
             (plane, reached) = (next, radius);

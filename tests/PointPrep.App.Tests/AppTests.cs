@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using PointPrep.App.Localization;
 using PointPrep.Core.Geometry;
+using PointPrep.Core.Measuring;
 using PointPrep.Core.Registration;
 using PointPrep.Scanner;
 using PointPrep.Tests;
@@ -33,7 +34,8 @@ public class AppTests
             .Concat(Enum.GetNames<ScanStage>().Select(n => $"Status.{n}")).Concat(Enum.GetNames<ScanWarning>().Select(n => $"Warning.{n}"))
             // Texts chosen with ?: or a switch.
             .Concat(["Status.LevelledOnly", "Status.Straightened", "Status.OriginSet", "Status.OriginAxisSet", "Pick.Floor", "Pick.Wall", "Pick.Origin",
-                     "Pick.OriginAxis", "Status.Straightening", "Status.Levelled", "Status.Turned"])
+                     "Pick.OriginAxis", "Pick.Across", "Pick.FirstSurface", "Pick.SecondSurface", "Pick.FirstPoint", "Pick.SecondPoint", "Status.Straightening", "Status.Levelled", "Status.Turned"])
+            .Concat(Enum.GetNames<MeasureProblem>().Select(n => $"Error.{n}"))
             .Append("Status.Ready").Append("Crop.Start").Append("Crop.Edit").Append("Crop.Accept").ToHashSet();
         Assert.True(used.Count > 40);
         Assert.Empty(used.Except(keys));
@@ -95,6 +97,51 @@ public class AppTests
         Assert.Equal(["all.e57", "crop.e57"], Directory.GetFiles(folder.Path).Select(Path.GetFileName).Order());
 
         static int Points(string file) => (int)Assert.Single(new E57TestFile(file).Scans).Element("points")!.Attribute("recordCount")!;
+    }
+
+    [Fact]
+    public async Task Measurements_follow_the_scan_and_two_clicks_can_be_cancelled()
+    {
+        // Two walls 2 m apart with the scanner between them.
+        var points = Enumerable.Range(0, 20000).Select(i => new Vec3(i % 2 * 2 - 0.7, 0.01 * (i / 2 % 100), 0.01 * (i / 200) - 0.5)).ToArray();
+        int Near(Vec3 p) => Enumerable.Range(0, points.Length).MinBy(i => (points[i] - p).LengthSquared);
+        using var folder = new TempFolder();
+        WriteProject(folder.Path, points);
+        var vm = new MainViewModel();
+        vm.IsMeasuring = true;
+        Assert.False(vm.IsMeasuring); // nothing to measure yet
+        Assert.True(await vm.OpenAsync(folder.Path), vm.Status);
+
+        vm.IsMeasuring = true;
+        Assert.True(vm.MeasureAcross);
+        int wall = Near(new(-0.7, 0.5, 0));
+        Assert.Equal(2, vm.Preview(wall)!()!.Value.Distance, 1e-4);
+        Assert.False(vm.HasMeasurements);
+        vm.Picked(wall);
+        Assert.Equal(2, Assert.Single(vm.Measurements).Distance, 1e-4);
+        Assert.True(vm.IsMeasuring); // for the next one
+
+        vm.MeasurePoints = true;
+        vm.Picked(wall);
+        Assert.NotNull(vm.FirstClick);
+        Assert.True(vm.CancelFirstClick());
+        Assert.False(vm.CancelFirstClick());
+        vm.Picked(wall);
+        vm.Picked(Near(new(1.3, 0.8, 0.4)));
+        Assert.Equal(Math.Sqrt(4 + 0.09 + 0.16), vm.Measurements[1].Distance, 1e-4);
+
+        // Turned with the scan, measured again from the other source, and removed one by one.
+        vm.TurnQuarter();
+        Assert.True((vm.Measurements[0].Delta - new Vec3(0, 2, 0)).Length < 1e-4);
+        vm.SourceIndex = 1;
+        Assert.True(await vm.ReloadAsync(), vm.Status);
+        Assert.Equal(2, vm.Measurements.Count);
+        Assert.True((vm.Measurements[0].Delta - new Vec3(0, 2, 0)).Length < 1e-4);
+        Assert.Equal([2, 1], vm.MeasureRows.Select(r => r.Number));
+        vm.RemoveMeasurement(1);
+        Assert.Equal(MeasureKind.Points, Assert.Single(vm.Measurements).Kind);
+        Assert.True(await vm.OpenAsync(folder.Path), vm.Status);
+        Assert.False(vm.HasMeasurements);
     }
 
     [Fact]

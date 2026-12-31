@@ -4,7 +4,7 @@ using PointPrep.Core.Registration;
 namespace PointPrep.App;
 
 /// <summary>What the next click in the view means.</summary>
-public enum PickMode { None, Floor, Wall, Origin, OriginX, OriginY, OriginZ }
+public enum PickMode { None, Floor, Wall, Origin, OriginX, OriginY, OriginZ, MeasureAcross, MeasureSurfaces, MeasurePoints }
 
 /// <summary>
 /// Orientation and origin. The scan itself never changes: there is one transform from the frame of station 1 to the user's
@@ -92,15 +92,21 @@ public sealed partial class MainViewModel
         {
             if (value != PickMode.None && !CanExport || value == _pick) return;
             _pick = value;
+            if (IsMeasure(value)) _lastMeasure = value;
+            SetFirstClick(null);
             foreach (string name in (string[])[nameof(Pick), nameof(PickFloor), nameof(PickWall), nameof(PickOrigin), nameof(PickOriginX),
-                                               nameof(PickOriginY), nameof(PickOriginZ)]) Changed(name);
-            SetStatus(value switch
-            {
-                PickMode.None => "Status.Ready", PickMode.Floor => "Pick.Floor", PickMode.Wall => "Pick.Wall",
-                PickMode.Origin => "Pick.Origin", _ => "Pick.OriginAxis",
-            }, value is PickMode.OriginX ? "X" : value is PickMode.OriginY ? "Y" : "Z");
+                                               nameof(PickOriginY), nameof(PickOriginZ), nameof(IsMeasuring), nameof(MeasureAcross),
+                                               nameof(MeasureSurfaces), nameof(MeasurePoints)]) Changed(name);
+            ShowPickHelp();
         }
     }
+
+    private void ShowPickHelp() => SetStatus(_pick switch
+    {
+        PickMode.None => "Status.Ready", PickMode.Floor => "Pick.Floor", PickMode.Wall => "Pick.Wall", PickMode.Origin => "Pick.Origin",
+        PickMode.MeasureAcross => "Pick.Across", PickMode.MeasureSurfaces => "Pick.FirstSurface", PickMode.MeasurePoints => "Pick.FirstPoint",
+        _ => "Pick.OriginAxis",
+    }, _pick is PickMode.OriginX ? "X" : _pick is PickMode.OriginY ? "Y" : "Z");
 
     // One toggle button each: checking one unchecks the others.
     public bool PickFloor { get => _pick == PickMode.Floor; set => Toggle(PickMode.Floor, value); }
@@ -120,6 +126,7 @@ public sealed partial class MainViewModel
     public void Picked(int index)
     {
         if (_pick == PickMode.None || !CanExport) return;
+        if (IsMeasure(_pick)) { Measure(index); return; }
         var mode = _pick;
         var plane = SurfacePlane.FitAt(Cloud!, Cloud![index]);
         if (mode is PickMode.Floor or PickMode.Wall)
@@ -176,6 +183,7 @@ public sealed partial class MainViewModel
         Frame = frame;
         Cloud = Scan!.Moved(frame).Merged();
         if (IsCropped) _cropBox = Rounded(_cropBox.Following(change));
+        MoveMeasurements(change);
         CloudMoved?.Invoke(change);
         CropChanged();
         foreach (string name in (string[])[nameof(Frame), nameof(FrameText), nameof(CanUndo), nameof(IsFrameChanged)]) Changed(name);
@@ -186,5 +194,7 @@ public sealed partial class MainViewModel
         Frame = RigidTransform.Identity;
         _undo.Clear();
         _pick = PickMode.None;
+        _measured.Clear();
+        _firstClick = null;
     }
 }

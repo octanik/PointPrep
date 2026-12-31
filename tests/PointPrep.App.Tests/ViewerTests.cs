@@ -32,6 +32,25 @@ public class ViewerTests
     }
 
     [Theory, InlineData(false), InlineData(true)]
+    public void Line_is_cut_where_it_goes_behind_the_camera(bool orthographic)
+    {
+        var camera = Camera(orthographic);
+        Vec3 a = Box.Corner(0), b = Box.Corner(7), eye = new(camera.Eye.X, camera.Eye.Y, camera.Eye.Z);
+        var (from, to) = camera.Project(a, b, W, H)!.Value;
+        Assert.Equal(camera.Project(a, W, H)!.Value, from);
+        Assert.Equal(camera.Project(b, W, H)!.Value, to);
+        if (orthographic) return;
+        // The other end is behind the viewer: the line still leaves in the right direction.
+        var behind = eye + (eye - a) + new Vec3(0, 0, 0.5);
+        var s = camera.Project(a, behind, W, H)!.Value;
+        Assert.Equal(from, s.From);
+        var between = camera.Project(a + (behind - a) * 0.4, W, H)!.Value;
+        double cross = (s.To.X - s.From.X) * (between.Y - s.From.Y) - (s.To.Y - s.From.Y) * (between.X - s.From.X);
+        Assert.True(Math.Abs(cross) < 0.01 * Math.Max(1, Math.Abs(s.To.X - s.From.X) + Math.Abs(s.To.Y - s.From.Y)));
+        Assert.Null(camera.Project(behind, behind, W, H));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
     public void Every_face_follows_the_mouse_along_its_own_axis(bool orthographic)
     {
         var camera = Camera(orthographic);
