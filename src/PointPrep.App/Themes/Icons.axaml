@@ -5,7 +5,6 @@
   <StreamGeometry x:Key="IconOpen">M1.75,12.5 V3.5 H6 L7.5,5 H12.75 V7 M1.75,12.5 L4,7 H14.75 L12.5,12.5 Z</StreamGeometry>
   <StreamGeometry x:Key="IconMeasure">M1.5,10.75 L10.75,1.5 L14.5,5.25 L5.25,14.5 Z M4,8.25 L5.5,9.75 M6.5,5.75 L8.75,8 M9,3.25 L10.5,4.75</StreamGeometry>
   <StreamGeometry x:Key="IconStation">M8,8.5 L3.5,14.5 M8,8.5 L12.5,14.5 M8,8.5 V14.5 M5.5,2 H10.5 V8.5 H5.5 Z M7,4.5 H9</StreamGeometry>
-  <StreamGeometry x:Key="IconDisplay">M1.5,8 C3.5,4.75 5.5,3.5 8,3.5 C10.5,3.5 12.5,4.75 14.5,8 C12.5,11.25 10.5,12.5 8,12.5 C5.5,12.5 3.5,11.25 1.5,8 Z M10,8 A2,2 0 1 1 6,8 A2,2 0 1 1 10,8 Z</StreamGeometry>
   <StreamGeometry x:Key="IconAxes">M6,10 V2 M4,4 L6,2 L8,4 M6,10 H14 M12,8 L14,10 L12,12 M6,10 L2,14 M2,11.25 V14 H4.75</StreamGeometry>
   <StreamGeometry x:Key="IconCrop">M4.5,1.5 V11.5 H14.5 M1.5,4.5 H11.5 V14.5</StreamGeometry>
   <StreamGeometry x:Key="IconExport">M8,1.75 V10 M4.75,5 L8,1.75 L11.25,5 M2,9.5 V13.75 H14 V9.5</StreamGeometry>

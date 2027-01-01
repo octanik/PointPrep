@@ -5,7 +5,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using PointPrep.App.Localization;
-using PointPrep.Core.Geometry;
 using PointPrep.Core.Measuring;
 using PointPrep.Scanner;
 using PointPrep.Viewer;
@@ -20,7 +19,7 @@ public partial class MainWindow : Window
         View.CropDragged += (box, finished) => Vm.DragCrop(box, finished);
         View.PointPicked += i => { Vm.Picked(i); ShowPreview(-1); };
         View.PointHovered += ShowPreview;
-        Measures.View = Cube.View = View;
+        Measures.View = Cube.View = Axes.View = View;
         ShowGrid.IsChecked = View.ShowGrid = AppSettings.Load().ShowGrid;
         ShowGrid.IsCheckedChanged += (_, _) =>
         {
@@ -137,9 +136,6 @@ public partial class MainWindow : Window
     private void OnUndo(object? sender, RoutedEventArgs e) => Vm.Undo();
     private void OnResetFrame(object? sender, RoutedEventArgs e) => Vm.ResetFrame();
     private void OnFit(object? sender, RoutedEventArgs e) => View.Fit();
-    private void OnTop(object? sender, RoutedEventArgs e) => View.LookFrom(Vec3.Unit(2));
-    private void OnFront(object? sender, RoutedEventArgs e) => View.LookFrom(-Vec3.Unit(1));
-    private void OnRight(object? sender, RoutedEventArgs e) => View.LookFrom(Vec3.Unit(0));
     private void OnOrtho(object? sender, RoutedEventArgs e) => View.Orthographic = Ortho.IsChecked == true;
 
     private void OnLanguage(object? sender, RoutedEventArgs e)

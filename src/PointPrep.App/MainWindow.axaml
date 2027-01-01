@@ -118,21 +118,6 @@
 
           <Border Classes="divider" />
           <StackPanel Classes="section">
-            <Path Classes="icon" Data="{StaticResource IconDisplay}" />
-            <TextBlock Text="{Binding [Display], Source={x:Static loc:Localizer.Instance}}" />
-          </StackPanel>
-          <ComboBox x:Name="ColorBox" SelectedIndex="{Binding ColorModeIndex}">
-            <ComboBoxItem Content="{Binding [Color.Photo], Source={x:Static loc:Localizer.Instance}}" />
-            <ComboBoxItem Content="{Binding [Color.Intensity], Source={x:Static loc:Localizer.Instance}}" />
-            <ComboBoxItem Content="{Binding [Color.Station], Source={x:Static loc:Localizer.Instance}}" />
-          </ComboBox>
-          <DockPanel Margin="0,6,0,0">
-            <TextBlock Text="{Binding [PointSize], Source={x:Static loc:Localizer.Instance}}" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <Slider x:Name="PointSize" Margin="0,-8" Minimum="1" Maximum="8" Value="2" />
-          </DockPanel>
-
-          <Border Classes="divider" />
-          <StackPanel Classes="section">
             <Path Classes="icon" Data="{StaticResource IconMeasure}" />
             <TextBlock Text="{Binding [Measure], Source={x:Static loc:Localizer.Instance}}" />
           </StackPanel>
@@ -247,10 +232,6 @@
               </StackPanel>
             </Button>
             <Border Classes="separator" Margin="3,0" />
-            <Button Classes="ghost" Click="OnTop" Content="{Binding [View.Top], Source={x:Static loc:Localizer.Instance}}" />
-            <Button Classes="ghost" Click="OnFront" Content="{Binding [View.Front], Source={x:Static loc:Localizer.Instance}}" />
-            <Button Classes="ghost" Click="OnRight" Content="{Binding [View.Right], Source={x:Static loc:Localizer.Instance}}" />
-            <Border Classes="separator" Margin="3,0" />
             <ToggleButton x:Name="Ortho" Classes="ghost" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
                           ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />
             <ToggleButton x:Name="ShowGrid" Classes="ghost" ToolTip.Tip="{Binding [View.Grid.Tip], Source={x:Static loc:Localizer.Instance}}">
@@ -259,11 +240,22 @@
                 <TextBlock Text="{Binding [View.Grid], Source={x:Static loc:Localizer.Instance}}" />
               </StackPanel>
             </ToggleButton>
+            <Border Classes="separator" Margin="3,0" />
+            <ComboBox x:Name="ColorBox" SelectedIndex="{Binding ColorModeIndex}" IsEnabled="{Binding IsIdle}" Width="190" Margin="3,0">
+              <ComboBoxItem Content="{Binding [Color.Photo], Source={x:Static loc:Localizer.Instance}}" />
+              <ComboBoxItem Content="{Binding [Color.Intensity], Source={x:Static loc:Localizer.Instance}}" />
+              <ComboBoxItem Content="{Binding [Color.Station], Source={x:Static loc:Localizer.Instance}}" />
+            </ComboBox>
+            <StackPanel Orientation="Horizontal" Spacing="10" Height="32" Margin="8,0">
+              <TextBlock Text="{Binding [PointSize], Source={x:Static loc:Localizer.Instance}}" VerticalAlignment="Center" />
+              <Slider x:Name="PointSize" Width="110" Margin="0,-8" VerticalAlignment="Center" Minimum="1" Maximum="8" Value="2" />
+            </StackPanel>
           </WrapPanel>
         </Border>
         <viewer:NavigationCube x:Name="Cube" Grid.Column="1" Width="136" Height="136" Margin="0,12,12,0" VerticalAlignment="Top"
                                ToolTip.Tip="{Binding [View.Cube.Tip], Source={x:Static loc:Localizer.Instance}}" />
       </Grid>
+      <viewer:AxesIndicator x:Name="Axes" Width="124" Height="124" Margin="12" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
       <TextBlock IsVisible="{Binding IsEmpty}" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
                  FontSize="18" Foreground="{DynamicResource MutedTextBrush}" Text="{Binding [Empty], Source={x:Static loc:Localizer.Instance}}" />
     </Panel>
