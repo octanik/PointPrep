@@ -238,6 +238,12 @@
                 <TextBlock Text="{Binding [Inside], Source={x:Static loc:Localizer.Instance}}" />
               </StackPanel>
             </ToggleButton>
+            <ToggleButton x:Name="ShowPhoto" Classes="ghost" IsEnabled="False" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding [View.Photo.Tip], Source={x:Static loc:Localizer.Instance}}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon" Data="{StaticResource IconPhoto}" />
+                <TextBlock Text="{Binding [View.Photo], Source={x:Static loc:Localizer.Instance}}" />
+              </StackPanel>
+            </ToggleButton>
             <Border Classes="separator" Margin="3,0" />
             <ToggleButton x:Name="Ortho" Classes="ghost" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
                           ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />

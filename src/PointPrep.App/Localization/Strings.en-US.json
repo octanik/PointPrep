@@ -9,6 +9,8 @@
   "Inside.Tip": "I: look around inside the cloud from the nearest scanner. Again or Esc goes back out.",
   "Inside.Marker.Tip": "Go inside to this station",
   "Status.Inside": "Drag: look around. Wheel: forwards and back. W A S D or arrows: walk. Right button: move sideways and up. Number: to another station. Esc: out.",
+  "View.Photo": "Photo",
+  "View.Photo.Tip": "P: the photo all around instead of the points. Shown only at a station and without cropping.",
   "View.Ortho": "Ortho",
   "View.Ortho.Tip": "O: no perspective, proportions are kept",
   "View.Grid": "Grid",

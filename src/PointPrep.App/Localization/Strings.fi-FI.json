@@ -9,6 +9,8 @@
   "Inside.Tip": "I: katsele pilven sisältä lähimmän skannerin paikalta. Uudelleen tai Esc palaa ulos.",
   "Inside.Marker.Tip": "Mene tämän aseman kohdalle sisään",
   "Status.Inside": "Raahaa: katso ympäri. Rulla: eteen ja taakse. W A S D tai nuolet: kävele. Oikea painike: siirry sivulle ja ylös. Numero: toiselle asemalle. Esc: ulos.",
+  "View.Photo": "Valokuva",
+  "View.Photo.Tip": "P: valokuva ympärillä pisteiden sijaan. Näkyy vain aseman kohdalla ja ilman rajausta.",
   "View.Ortho": "Orto",
   "View.Ortho.Tip": "O: ei perspektiiviä, mittasuhteet säilyvät",
   "View.Grid": "Ruudukko",

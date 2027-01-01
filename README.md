@@ -16,7 +16,7 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - levels the floors and turns the walls parallel to the axes, automatically or from a clicked floor and wall
 - sets the origin by clicking: a point, or X, Y and Z separately from walls and the floor
 - shows a floor grid at round coordinates and a navigation cube for looking straight from any side, and the directions of the axes
-- shows the rooms from inside: a click on the number of a station goes there to look around and walk
+- shows the rooms from inside: a click on the number of a station goes there to look around in its panorama and to walk in the cloud
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres
 - writes one E57 with a scan and a panorama per station, or everything merged into one cloud
 
@@ -39,7 +39,9 @@ Esc cancels a click command. The panoramas follow the stations and are never cro
 
 To see past the ceiling and the walls, click the number of a station in the view, or press I for the nearest one. Inside, left drag
 looks around, the wheel goes forwards and back, W A S D or the arrow keys walk, and the other numbers lead to the other stations.
-Measuring and the other click commands work there too. Esc goes back out.
+At a station the view shows the panorama made of the photos of the scanner; P or the Photo button changes between it and the points.
+It is right only from there, so walking away changes to the points, as does cropping. Measuring and the other click commands work
+inside too, also on the photo. Esc goes back out.
 
 The origin stays where it is when the cloud is turned, so orientation and origin can be set in any order. A click on a flat
 surface uses the plane of the whole surface around it (up to 2 m), not the noise of one point.

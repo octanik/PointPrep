@@ -158,6 +158,10 @@ public sealed partial class MainViewModel
     /// <summary>The scanners in the user's frame: places inside the building to look around from.</summary>
     public IReadOnlyList<Standpoint> Scanners => Scan?.Project.Stations.Select((s, i) => new Standpoint(s.Number, Frame.Apply(Scan.Placements[i].T))).ToList() ?? [];
 
+    /// <summary>The photos around the scanners in the user's frame.</summary>
+    public IReadOnlyList<Panorama> Panoramas => Scan == null ? []
+        : Scan.Placements.Zip(Scan.Panoramas).Where(p => p.Second != null).Select(p => new Panorama(Frame * p.First, p.Second!, Scan.PanoramaWidth)).ToList();
+
     /// <summary>Tells how to move inside the cloud; on leaving the text goes away unless something else was said since. A command that is on keeps its own.</summary>
     public void ShowInsideHelp(bool inside)
     {

@@ -32,6 +32,13 @@ public partial class MainWindow : Window
             View.ShowGrid = ShowGrid.IsChecked == true;
             AppSettings.Update(s => s with { ShowGrid = View.ShowGrid });
         };
+        ShowPhoto.IsChecked = View.ShowPhoto = AppSettings.Load().ShowPhoto;
+        ShowPhoto.IsCheckedChanged += (_, _) =>
+        {
+            View.ShowPhoto = ShowPhoto.IsChecked == true;
+            AppSettings.Update(s => s with { ShowPhoto = View.ShowPhoto });
+        };
+        View.PhotoHereChanged += () => ShowPhoto.IsEnabled = View.PhotoHere != null;
         PointSize.ValueChanged += (_, e) => View.PointSize = e.NewValue;
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, (_, e) =>
@@ -84,7 +91,7 @@ public partial class MainWindow : Window
             View.Crop = Vm.CropBox;
             View.CropEditable = Vm.IsCropEditing && Vm.IsIdle;
         }
-        if (e.PropertyName is null or nameof(MainViewModel.Frame)) Markers.Places = Vm.Scanners;
+        if (e.PropertyName is null or nameof(MainViewModel.Frame)) (Markers.Places, View.Panoramas) = (Vm.Scanners, Vm.Panoramas);
         if (e.PropertyName is null or nameof(MainViewModel.Pick)) { View.Picking = Vm.Pick != PickMode.None; ShowPreview(-1); }
         // A click belongs to the command that is on, or to the grips of the box.
         Markers.IsVisible = Vm.IsIdle && Vm.Pick == PickMode.None && !Vm.IsCropEditing;
@@ -221,6 +228,7 @@ public partial class MainWindow : Window
             case (Key.R, KeyModifiers.None) when !typing: e.Handled = true; Vm.ToggleCrop(); break;
             case (Key.F, KeyModifiers.None) when !typing: e.Handled = true; View.Fit(); break;
             case (Key.O, KeyModifiers.None) when !typing: e.Handled = true; if (Ortho.IsEnabled) Ortho.IsChecked = Ortho.IsChecked != true; break;
+            case (Key.P, KeyModifiers.None) when !typing: e.Handled = true; if (ShowPhoto.IsEnabled) ShowPhoto.IsChecked = ShowPhoto.IsChecked != true; break;
             // The arrow keys also work lists and sliders.
             case (_, KeyModifiers.None) when !typing && (View.IsFocused || e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right)):
                 e.Handled = View.WalkKey(e.Key, down: true);

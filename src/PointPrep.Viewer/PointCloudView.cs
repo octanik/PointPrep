@@ -394,9 +394,9 @@ public sealed partial class PointCloudView : OpenGlControlBase, ICustomHitTest
         string version = es ? "#version 100\nprecision highp float;\n" : modern ? "#version 150\n" : "#version 120\n";
         return version + (modern, fragment) switch
         {
-            (true, true) => "#define VARYING in\nout vec4 fragColor;\n#define FRAG_COLOR fragColor\n",
+            (true, true) => "#define VARYING in\nout vec4 fragColor;\n#define FRAG_COLOR fragColor\n#define TEXTURE texture\n",
             (true, false) => "#define ATTRIBUTE in\n#define VARYING out\n",
-            (false, true) => "#define VARYING varying\n#define FRAG_COLOR gl_FragColor\n",
+            (false, true) => "#define VARYING varying\n#define FRAG_COLOR gl_FragColor\n#define TEXTURE texture2D\n",
             _ => "#define ATTRIBUTE attribute\n#define VARYING varying\n",
         };
     }
@@ -408,17 +408,7 @@ public sealed partial class PointCloudView : OpenGlControlBase, ICustomHitTest
         _disable = (delegate* unmanaged[Stdcall]<int, void>)gl.GetProcAddress("glDisable");
         _uniform3 = (delegate* unmanaged[Stdcall]<int, float, float, float, void>)gl.GetProcAddress("glUniform3f");
 
-        int vertex = gl.CreateShader(GL_VERTEX_SHADER), fragment = gl.CreateShader(GL_FRAGMENT_SHADER);
-        Check(gl.CompileShaderAndGetError(vertex, Header(false) + VertexShader));
-        Check(gl.CompileShaderAndGetError(fragment, Header(true) + FragmentShader));
-        _program = gl.CreateProgram();
-        gl.AttachShader(_program, vertex);
-        gl.AttachShader(_program, fragment);
-        gl.BindAttribLocationString(_program, 0, "aPosition");
-        gl.BindAttribLocationString(_program, 1, "aColor");
-        Check(gl.LinkProgramAndGetError(_program));
-        gl.DeleteShader(vertex);
-        gl.DeleteShader(fragment);
+        _program = CreateProgram(gl, FragmentShader);
         _uMatrix = gl.GetUniformLocationString(_program, "uMatrix");
         _uSize = gl.GetUniformLocationString(_program, "uSize");
         _uGrowth = gl.GetUniformLocationString(_program, "uGrowth");
@@ -432,6 +422,22 @@ public sealed partial class PointCloudView : OpenGlControlBase, ICustomHitTest
         _vertexArray = gl.GenVertexArray();
         (_positionsDirty, _colorsDirty, _gridDirty) = (_cloud != null, _colors != null, true); // a new context starts empty
         if (GlVersion.Type == GlProfileType.OpenGL) gl.Enable(0x8642); // GL_PROGRAM_POINT_SIZE
+        InitPhoto(gl);
+    }
+
+    private int CreateProgram(GlInterface gl, string fragmentShader)
+    {
+        int vertex = gl.CreateShader(GL_VERTEX_SHADER), fragment = gl.CreateShader(GL_FRAGMENT_SHADER), program = gl.CreateProgram();
+        Check(gl.CompileShaderAndGetError(vertex, Header(false) + VertexShader));
+        Check(gl.CompileShaderAndGetError(fragment, Header(true) + fragmentShader));
+        gl.AttachShader(program, vertex);
+        gl.AttachShader(program, fragment);
+        gl.BindAttribLocationString(program, 0, "aPosition");
+        gl.BindAttribLocationString(program, 1, "aColor");
+        Check(gl.LinkProgramAndGetError(program));
+        gl.DeleteShader(vertex);
+        gl.DeleteShader(fragment);
+        return program;
 
         static void Check(string? error)
         {
@@ -444,6 +450,7 @@ public sealed partial class PointCloudView : OpenGlControlBase, ICustomHitTest
         foreach (int buffer in new[] { _positionBuffer, _colorBuffer, _gridBuffer, _overlayBuffer }) gl.DeleteBuffer(buffer);
         gl.DeleteVertexArray(_vertexArray);
         gl.DeleteProgram(_program);
+        DeinitPhoto(gl);
         _pointCount = 0;
     }
 
@@ -507,7 +514,9 @@ public sealed partial class PointCloudView : OpenGlControlBase, ICustomHitTest
         gl.BindBuffer(GL_ARRAY_BUFFER, _colorBuffer);
         gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, 1, 4, IntPtr.Zero);
         _drawArrays(GL_POINTS, 0, _pointCount);
+        DrawPhoto(gl);
 
+        gl.UseProgram(_program);
         gl.Uniform1f(_uClip, 0);
         gl.Uniform1f(_uGrowth, 0);
         BeginOverlay(gl);

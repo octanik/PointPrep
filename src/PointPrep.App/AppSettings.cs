@@ -4,7 +4,7 @@ namespace PointPrep.App;
 
 /// <summary>User settings in the application data folder. A broken or locked file means defaults, never an error.</summary>
 public sealed record AppSettings(string? Language = null, string? ScanFolder = null, bool ScannerPoints = false, bool DensePoints = false,
-                                 bool ShowGrid = true)
+                                 bool ShowGrid = true, bool ShowPhoto = true)
 {
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PointPrep", "settings.json");

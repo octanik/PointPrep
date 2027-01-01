@@ -288,6 +288,47 @@ public class ViewerTests
         Assert.Equal(1, Pick(0, 0, 6));
     }
 
+    [Theory, InlineData(0, 0), InlineData(0.7, 0), InlineData(-2.5, 1.2), InlineData(3.1, -1.5)]
+    public void Photo_around_the_viewer_lies_on_the_points(double yaw, double pitch)
+    {
+        // A scanner that is turned and a little tilted in the scene.
+        var pose = RigidTransform.FromRotationVector(new(0.1, -0.05, 2), new(3, -2, 1));
+        var camera = Camera(false);
+        camera.Enter(pose.T);
+        camera.LookFrom(new(Math.Cos(yaw) * Math.Cos(pitch), Math.Sin(yaw) * Math.Cos(pitch), Math.Sin(pitch)));
+        var t = Panorama.Triangle(camera, W, H, pose);
+        foreach (var (right, up) in ((float, float)[])[(0, 0), (0.5f, 0.3f), (-0.6f, 0.4f), (0.2f, -0.5f)])
+        {
+            var local = pose.Inverse().Apply(OrbitCamera.ToVec3(camera.Eye) + RayOf(right, up) * 4); // seen by the scanner
+            var (x, y) = camera.Project(pose.Apply(local), W, H)!.Value;
+            // As the graphics card does it: the direction is interpolated between the corners.
+            double a = x / W / 2, b = y / H / 2;
+            var d = Corner(0) * (1 - a - b) + Corner(1) * a + Corner(2) * b;
+            Assert.True((d.Normalized() - local.Normalized()).Length < 1e-5, $"{d.Normalized()} {local.Normalized()}");
+        }
+        Assert.Equal([-1, 1, 3, 1, -1, -3], new[] { t[0], t[1], t[6], t[7], t[12], t[13] });
+
+        Vec3 Corner(int i) => new(t[6 * i + 3], t[6 * i + 4], t[6 * i + 5]);
+        Vec3 RayOf(float right, float up) => camera.Ray((right + 1) * W / 2, (1 - up) * H / 2, W, H).Direction;
+    }
+
+    [Fact]
+    public void Photo_is_transparent_where_there_is_none_but_not_where_it_is_dark()
+    {
+        const int width = 4, height = 60, top = 10, bottom = 15;
+        var rgba = new byte[4 * width * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                bool photo = y >= top && y < height - bottom && y != 30; // a black line in the middle
+                for (int c = 0; c < 3; c++) rgba[4 * (y * width + x) + c] = (byte)(photo ? 90 : 4);
+                rgba[4 * (y * width + x) + 3] = 255;
+            }
+        Panorama.ClearMissing(rgba, width, height);
+        for (int y = 0; y < height; y++)
+            Assert.Equal(y is >= top + 8 and < height - bottom - 8 ? 255 : 0, rgba[4 * (y * width + 2) + 3]);
+    }
+
     private static ViewRay RayTo(OrbitCamera camera, Vec3 p)
     {
         var (x, y) = camera.Project(p, W, H)!.Value;
