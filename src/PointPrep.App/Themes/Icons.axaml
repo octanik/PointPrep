@@ -10,6 +10,7 @@
   <StreamGeometry x:Key="IconCrop">M4.5,1.5 V11.5 H14.5 M1.5,4.5 H11.5 V14.5</StreamGeometry>
   <StreamGeometry x:Key="IconExport">M8,1.75 V10 M4.75,5 L8,1.75 L11.25,5 M2,9.5 V13.75 H14 V9.5</StreamGeometry>
   <StreamGeometry x:Key="IconFit">M2,5.5 V2 H5.5 M10.5,2 H14 V5.5 M14,10.5 V14 H10.5 M5.5,14 H2 V10.5 M5.5,5.5 H10.5 V10.5 H5.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconGrid">M2,2 H14 V14 H2 Z M6,2 V14 M10,2 V14 M2,6 H14 M2,10 H14</StreamGeometry>
   <StreamGeometry x:Key="IconGlobe">M14.25,8 A6.25,6.25 0 1 1 1.75,8 A6.25,6.25 0 1 1 14.25,8 Z M1.75,8 H14.25 M8,1.75 C4.5,5 4.5,11 8,14.25 C11.5,11 11.5,5 8,1.75 Z</StreamGeometry>
   <StreamGeometry x:Key="IconRemove">M4,4 L12,12 M12,4 L4,12</StreamGeometry>
 </ResourceDictionary>

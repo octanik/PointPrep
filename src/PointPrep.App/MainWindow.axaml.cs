@@ -20,7 +20,13 @@ public partial class MainWindow : Window
         View.CropDragged += (box, finished) => Vm.DragCrop(box, finished);
         View.PointPicked += i => { Vm.Picked(i); ShowPreview(-1); };
         View.PointHovered += ShowPreview;
-        Measures.View = View;
+        Measures.View = Cube.View = View;
+        ShowGrid.IsChecked = View.ShowGrid = AppSettings.Load().ShowGrid;
+        ShowGrid.IsCheckedChanged += (_, _) =>
+        {
+            View.ShowGrid = ShowGrid.IsChecked == true;
+            AppSettings.Update(s => s with { ShowGrid = View.ShowGrid });
+        };
         PointSize.ValueChanged += (_, e) => View.PointSize = e.NewValue;
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, (_, e) =>

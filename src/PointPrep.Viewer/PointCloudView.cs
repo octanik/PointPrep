@@ -51,6 +51,9 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     public event Action? ViewMoved;
     private Matrix4x4 _shownMatrix;
 
+    /// <summary>How the scene is turned on the screen, see <see cref="OrbitCamera.Rotation"/>.</summary>
+    public Matrix4x4 Rotation => _camera.Rotation;
+
     /// <summary>A line of the scene on the screen; null when it is behind the camera.</summary>
     public (Point From, Point To)? Segment(Vec3 a, Vec3 b) => Bounds.Width >= 1 && Bounds.Height >= 1 && _camera.Project(a, b, Bounds.Width, Bounds.Height) is { } s
         ? (new(s.From.X, s.From.Y), new(s.To.X, s.To.Y)) : null;
@@ -79,6 +82,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         _cloud = cloud;
         _bounds = cloud.TypicalBounds();
         _camera.SceneRadius = Math.Max(0.1f, (float)cloud.Bounds().Size.Length);
+        (_grid, _gridDirty) = (FloorGrid.Build(cloud, _bounds), true);
         (_positionsDirty, _drag, _hoverGrip, _hoverPoint) = (true, null, -1, -1);
     }
 
@@ -122,6 +126,14 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         set { _cropEditable = value; if (!value) CancelDrag(); RequestNextFrameRendering(); }
     }
 
+    private bool _showGrid = true;
+    /// <summary>The grid on the floor.</summary>
+    public bool ShowGrid
+    {
+        get => _showGrid;
+        set { _showGrid = value; RequestNextFrameRendering(); }
+    }
+
     private double _pointSize = 2;
     public double PointSize
     {
@@ -135,9 +147,10 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         set { _camera.Orthographic = value; RequestNextFrameRendering(); }
     }
 
-    /// <summary>Looks from the given direction; target and zoom stay.</summary>
+    /// <summary>Looks from the given direction; target and zoom stay. A grip that follows the mouse is let go: it would jump.</summary>
     public void LookFrom(Vec3 towardViewer)
     {
+        CancelDrag();
         _camera.LookFrom(towardViewer);
         RequestNextFrameRendering();
     }
@@ -238,6 +251,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (e.Pointer.Captured != this) return; // pressed somewhere else
         e.Pointer.Capture(null);
         if (_picking && !_orbiting && e.InitialPressMouseButton == MouseButton.Left && _cloud is { } cloud)
         {
@@ -266,7 +280,22 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         RequestNextFrameRendering();
     }
 
-    private int _hoverPoint = -1;
+    /// <summary>For a control over the view: the mouse works there as it does here.</summary>
+    internal void PressFrom(PointerPressedEventArgs e) => OnPointerPressed(e);
+    internal void WheelFrom(PointerWheelEventArgs e) => OnPointerWheelChanged(e);
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _hoverRequest = null;
+        _hoverVersion++;
+        if (_hoverPoint < 0) return;
+        _hoverPoint = -1;
+        PointHovered?.Invoke(-1);
+        RequestNextFrameRendering();
+    }
+
+    private int _hoverPoint = -1, _hoverVersion;
     private Point? _hoverRequest;
     private bool _hoverBusy;
 
@@ -279,9 +308,10 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         while (_hoverRequest is { } at && _picking && _cloud is { } cloud)
         {
             _hoverRequest = null;
+            int version = _hoverVersion;
             var (matrix, w, h, crop) = (_camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, _crop);
             int i = await Task.Run(() => PointPicker.Pick(cloud, matrix, w, h, at.X, at.Y, crop));
-            if (!_picking || cloud != _cloud || i == _hoverPoint) continue;
+            if (!_picking || cloud != _cloud || version != _hoverVersion || i == _hoverPoint) continue;
             _hoverPoint = i;
             PointHovered?.Invoke(i);
             RequestNextFrameRendering();
@@ -292,8 +322,9 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     // ---------------- OpenGL ----------------
 
     private byte[]? _colors;
-    private bool _positionsDirty, _colorsDirty;
-    private int _program, _positionBuffer, _colorBuffer, _overlayBuffer, _vertexArray, _pointCount;
+    private float[] _grid = FloorGrid.Build(null, default);
+    private bool _positionsDirty, _colorsDirty, _gridDirty;
+    private int _program, _positionBuffer, _colorBuffer, _gridBuffer, _overlayBuffer, _vertexArray, _pointCount;
     private int _uMatrix, _uSize, _uAlpha, _uClip, _uClipMin, _uClipMax;
     // Not in Avalonia's GlInterface.
     private unsafe delegate* unmanaged[Stdcall]<int, int, int, void> _drawArrays;
@@ -368,9 +399,9 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         _uClipMin = gl.GetUniformLocationString(_program, "uClipMin");
         _uClipMax = gl.GetUniformLocationString(_program, "uClipMax");
 
-        (_positionBuffer, _colorBuffer, _overlayBuffer) = (gl.GenBuffer(), gl.GenBuffer(), gl.GenBuffer());
+        (_positionBuffer, _colorBuffer, _gridBuffer, _overlayBuffer) = (gl.GenBuffer(), gl.GenBuffer(), gl.GenBuffer(), gl.GenBuffer());
         _vertexArray = gl.GenVertexArray();
-        (_positionsDirty, _colorsDirty) = (_cloud != null, _colors != null); // a new context starts empty
+        (_positionsDirty, _colorsDirty, _gridDirty) = (_cloud != null, _colors != null, true); // a new context starts empty
         if (GlVersion.Type == GlProfileType.OpenGL) gl.Enable(0x8642); // GL_PROGRAM_POINT_SIZE
 
         static void Check(string? error)
@@ -381,7 +412,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
 
     protected override void OnOpenGlDeinit(GlInterface gl)
     {
-        foreach (int buffer in new[] { _positionBuffer, _colorBuffer, _overlayBuffer }) gl.DeleteBuffer(buffer);
+        foreach (int buffer in new[] { _positionBuffer, _colorBuffer, _gridBuffer, _overlayBuffer }) gl.DeleteBuffer(buffer);
         gl.DeleteVertexArray(_vertexArray);
         gl.DeleteProgram(_program);
         _pointCount = 0;
@@ -405,7 +436,11 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
             fixed (byte* p = _colors) Upload(gl, _colorBuffer, p, _colors.Length);
             _colorsDirty = false;
         }
-        if (_pointCount == 0) return;
+        if (_gridDirty)
+        {
+            fixed (float* p = _grid) Upload(gl, _gridBuffer, p, _grid.Length * sizeof(float));
+            _gridDirty = false;
+        }
 
         var matrix = _camera.ViewProjection(Bounds.Width, Bounds.Height);
         if (matrix != _shownMatrix)
@@ -416,6 +451,18 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         gl.UseProgram(_program);
         gl.UniformMatrix4fv(_uMatrix, 1, false, &matrix);
         gl.Uniform1f(_uAlpha, 1);
+        gl.EnableVertexAttribArray(0);
+        gl.EnableVertexAttribArray(1);
+        if (_showGrid)
+        {
+            // First and without depth: everything else is drawn over it, also the points of the floor itself.
+            _disable(GL_DEPTH_TEST);
+            gl.Uniform1f(_uClip, 0);
+            gl.BindBuffer(GL_ARRAY_BUFFER, _gridBuffer);
+            DrawBuffer(gl, GL_LINES, 0, _grid.Length / 6);
+        }
+        if (_pointCount == 0) return;
+
         gl.Uniform1f(_uSize, (float)(_pointSize * scaling));
         gl.Uniform1f(_uClip, _crop != null ? 1 : 0);
         if (_crop is { } c)
@@ -428,8 +475,6 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         gl.VertexAttribPointer(0, 3, GL_FLOAT, 0, 3 * sizeof(float), IntPtr.Zero);
         gl.BindBuffer(GL_ARRAY_BUFFER, _colorBuffer);
         gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, 1, 4, IntPtr.Zero);
-        gl.EnableVertexAttribArray(0);
-        gl.EnableVertexAttribArray(1);
         _drawArrays(GL_POINTS, 0, _pointCount);
 
         gl.Uniform1f(_uClip, 0);
@@ -507,6 +552,12 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     private unsafe void Draw(GlInterface gl, List<float> data, int mode, int first, int count)
     {
         fixed (float* p = data.ToArray()) Upload(gl, _overlayBuffer, p, data.Count * sizeof(float));
+        DrawBuffer(gl, mode, first, count);
+    }
+
+    /// <summary>The bound buffer: position and colour, 6 floats per vertex.</summary>
+    private unsafe void DrawBuffer(GlInterface gl, int mode, int first, int count)
+    {
         gl.VertexAttribPointer(0, 3, GL_FLOAT, 0, 6 * sizeof(float), IntPtr.Zero);
         gl.VertexAttribPointer(1, 3, GL_FLOAT, 0, 6 * sizeof(float), 3 * sizeof(float));
         _drawArrays(mode, first, count);

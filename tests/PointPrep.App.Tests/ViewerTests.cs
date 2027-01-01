@@ -1,3 +1,4 @@
+using System.Numerics;
 using PointPrep.Core;
 using PointPrep.Core.Geometry;
 using PointPrep.Viewer;
@@ -122,6 +123,82 @@ public class ViewerTests
         var cloud = new PointCloud([(float)near.X, (float)near.Y, (float)near.Z, (float)under.X, (float)under.Y, (float)under.Z], new float[2]);
         Assert.Equal(1, PointPicker.Pick(cloud, camera.ViewProjection(W, H), W, H, W / 2, H / 2, null));
         Assert.Equal(0, PointPicker.Pick(cloud, camera.ViewProjection(W, H), W, H, W / 2 + 5, H / 2, null));
+    }
+
+    [Fact]
+    public void Cube_shows_the_face_that_is_looked_at_and_arrows_to_the_ones_beside_it()
+    {
+        var camera = Camera(false);
+        foreach (var face in Enum.GetValues<CubeFace>())
+        {
+            var n = NavigationCubeProjection.Normal(face);
+            camera.LookFrom(new(n.X, n.Y, n.Z));
+            var faces = NavigationCubeProjection.Faces(camera.Rotation, 136, 136);
+            Assert.Equal(face, Assert.Single(faces).Face);
+            Assert.Equal(face, NavigationCubeProjection.HitTest(faces, new(68, 68)));
+            Assert.Null(NavigationCubeProjection.HitTest(faces, new(5, 5)));
+            var arrows = NavigationCubeProjection.Arrows(camera.Rotation, faces, 136, 136);
+            Assert.Equal(4, arrows.Select(a => a.Target).Distinct().Count());
+            foreach (var arrow in arrows)
+            {
+                // The target is on that side of the screen in the view itself.
+                var t = NavigationCubeProjection.Normal(arrow.Target);
+                var middle = camera.Project(Box.Center, W, H)!.Value;
+                var (x, y) = camera.Project(Box.Center + new Vec3(t.X, t.Y, t.Z), W, H)!.Value;
+                Assert.Equal((Math.Sign(arrow.Center.X - 68), Math.Sign(arrow.Center.Y - 68)), (Math.Sign(Math.Round(x - middle.X)), Math.Sign(Math.Round(y - middle.Y))));
+            }
+        }
+        Assert.Equal("FRONT", NavigationCubeProjection.Label(CubeFace.NegativeY));
+    }
+
+    [Fact]
+    public void Cube_seen_from_a_corner_has_three_faces_with_the_texts_on_them()
+    {
+        var camera = Camera(false); // from the right, the front and above
+        var faces = NavigationCubeProjection.Faces(camera.Rotation, 136, 136);
+        Assert.Equal([CubeFace.PositiveX, CubeFace.NegativeY, CubeFace.PositiveZ], faces.Select(f => f.Face));
+        Assert.Empty(NavigationCubeProjection.Arrows(camera.Rotation, faces, 136, 136));
+        foreach (var f in faces)
+        {
+            // Corners: bottom left, bottom right, top right, top left. The texture starts at the top left.
+            double size = CubeFaceShape.TextureSize;
+            Avalonia.Point[] texture = [new(0, size), new(size, size), new(size, 0), new(0, 0)];
+            for (int i = 0; i < 4; i++)
+            {
+                var p = f.TextureTransform.Transform(texture[i]);
+                Assert.Equal(f.Corners[i].X, p.X, 0.01);
+                Assert.Equal(f.Corners[i].Y, p.Y, 0.01);
+                Assert.InRange(p.X, 0, 136);
+                Assert.InRange(p.Y, 0, 136);
+            }
+            Assert.Equal(f.Face, NavigationCubeProjection.HitTest(faces, f.Corners.Aggregate((a, b) => a + b) / 4));
+        }
+    }
+
+    [Fact]
+    public void Floor_grid_is_at_the_floor_and_at_round_coordinates()
+    {
+        // A floor of 8 × 4 m at Z = −1.25 and a stray point far below it.
+        var xyz = new List<float>();
+        for (int i = 0; i < 5000; i++) xyz.AddRange([0.33f + 8 * (i % 100) / 99f, -2.2f + 4 * (i / 100) / 49f, -1.25f]);
+        xyz.AddRange([1, 1, -30]);
+        var cloud = new PointCloud([.. xyz], new float[xyz.Count / 3]);
+        var lines = Lines(FloorGrid.Build(cloud, cloud.TypicalBounds()));
+        Assert.All(lines, l => Assert.Equal((-1.25f, -1.25f), (l.A.Z, l.B.Z)));
+        // Major lines every metre, minor ones every 100 mm.
+        var x = lines.Where(l => l.A.X == l.B.X).ToList();
+        Assert.Equal(Enumerable.Range(-1, 12).Select(i => (float)i), x.Where(l => l.Color == FloorGrid.MajorColor).Select(l => l.A.X));
+        Assert.All(x.Zip(x.Skip(1)), p => Assert.Equal(0.1, p.Second.A.X - p.First.A.X, 0.0001));
+        Assert.True(x[0].A.X < 0.33 && x[^1].A.X > 8.33 && x[0].A.Y < -2.2 && x[0].B.Y > 1.8);
+
+        var empty = Lines(FloorGrid.Build(null, default));
+        Assert.Equal((-11f, 11f, 0f), (empty.Min(l => l.A.X), empty.Max(l => l.B.X), empty.Max(l => l.B.Z)));
+        // The number of lines does not grow with the area.
+        foreach (double size in (double[])[0.1, 3.9, 4.1, 39, 41, 399, 401, 5000])
+            Assert.InRange(Lines(FloorGrid.Build(cloud, new(new(0, 0, 0), new(size, size, 0)))).Count, 50, 1000);
+
+        static List<(Vector3 A, Vector3 B, Vector3 Color)> Lines(float[] v) => v.Chunk(12)
+            .Select(l => (new Vector3(l[0], l[1], l[2]), new Vector3(l[6], l[7], l[8]), new Vector3(l[3], l[4], l[5]))).ToList();
     }
 
     private static ViewRay RayTo(OrbitCamera camera, Vec3 p)

@@ -28,6 +28,9 @@ public sealed class OrbitCamera
     private Vector3 Up => new(-MathF.Sin(Pitch) * MathF.Cos(Yaw), -MathF.Sin(Pitch) * MathF.Sin(Yaw), MathF.Cos(Pitch));
     private Vector3 Right => new(-MathF.Sin(Yaw), MathF.Cos(Yaw), 0);
 
+    /// <summary>From the scene to the camera without moving: X right, Y up, Z towards the viewer.</summary>
+    public Matrix4x4 Rotation => Matrix4x4.CreateLookAt(Vector3.Zero, Forward, Up);
+
     /// <summary>Row vector convention; OpenGL reads the same memory as its column vector matrix.</summary>
     public Matrix4x4 ViewProjection(double width, double height)
     {

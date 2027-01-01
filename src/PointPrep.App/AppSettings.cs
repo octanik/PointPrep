@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace PointPrep.App;
 
 /// <summary>User settings in the application data folder. A broken or locked file means defaults, never an error.</summary>
-public sealed record AppSettings(string? Language = null, string? ScanFolder = null, bool ScannerPoints = false, bool DensePoints = false)
+public sealed record AppSettings(string? Language = null, string? ScanFolder = null, bool ScannerPoints = false, bool DensePoints = false,
+                                 bool ShowGrid = true)
 {
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PointPrep", "settings.json");

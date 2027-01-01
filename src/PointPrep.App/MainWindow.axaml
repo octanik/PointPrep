@@ -236,24 +236,34 @@
     <Panel>
       <viewer:PointCloudView x:Name="View" />
       <viewer:MeasureOverlay x:Name="Measures" />
-      <!-- View -->
-      <Border Classes="card" IsVisible="{Binding HasScan}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="3">
-        <StackPanel Orientation="Horizontal" Spacing="2">
-          <Button Classes="ghost" Click="OnFit" ToolTip.Tip="{Binding [View.Fit.Tip], Source={x:Static loc:Localizer.Instance}}">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <Path Classes="icon" Data="{StaticResource IconFit}" />
-              <TextBlock Text="{Binding [View.Fit], Source={x:Static loc:Localizer.Instance}}" />
-            </StackPanel>
-          </Button>
-          <Border Classes="separator" Margin="3,0" />
-          <Button Classes="ghost" Click="OnTop" Content="{Binding [View.Top], Source={x:Static loc:Localizer.Instance}}" />
-          <Button Classes="ghost" Click="OnFront" Content="{Binding [View.Front], Source={x:Static loc:Localizer.Instance}}" />
-          <Button Classes="ghost" Click="OnRight" Content="{Binding [View.Right], Source={x:Static loc:Localizer.Instance}}" />
-          <Border Classes="separator" Margin="3,0" />
-          <ToggleButton x:Name="Ortho" Classes="ghost" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
-                        ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />
-        </StackPanel>
-      </Border>
+      <!-- View: in a narrow window the buttons go on two rows beside the cube. -->
+      <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top">
+        <Border Classes="card" IsVisible="{Binding HasScan}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="3">
+          <WrapPanel ItemSpacing="2" LineSpacing="2">
+            <Button Classes="ghost" Click="OnFit" ToolTip.Tip="{Binding [View.Fit.Tip], Source={x:Static loc:Localizer.Instance}}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon" Data="{StaticResource IconFit}" />
+                <TextBlock Text="{Binding [View.Fit], Source={x:Static loc:Localizer.Instance}}" />
+              </StackPanel>
+            </Button>
+            <Border Classes="separator" Margin="3,0" />
+            <Button Classes="ghost" Click="OnTop" Content="{Binding [View.Top], Source={x:Static loc:Localizer.Instance}}" />
+            <Button Classes="ghost" Click="OnFront" Content="{Binding [View.Front], Source={x:Static loc:Localizer.Instance}}" />
+            <Button Classes="ghost" Click="OnRight" Content="{Binding [View.Right], Source={x:Static loc:Localizer.Instance}}" />
+            <Border Classes="separator" Margin="3,0" />
+            <ToggleButton x:Name="Ortho" Classes="ghost" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
+                          ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />
+            <ToggleButton x:Name="ShowGrid" Classes="ghost" ToolTip.Tip="{Binding [View.Grid.Tip], Source={x:Static loc:Localizer.Instance}}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon" Data="{StaticResource IconGrid}" />
+                <TextBlock Text="{Binding [View.Grid], Source={x:Static loc:Localizer.Instance}}" />
+              </StackPanel>
+            </ToggleButton>
+          </WrapPanel>
+        </Border>
+        <viewer:NavigationCube x:Name="Cube" Grid.Column="1" Width="136" Height="136" Margin="0,12,12,0" VerticalAlignment="Top"
+                               ToolTip.Tip="{Binding [View.Cube.Tip], Source={x:Static loc:Localizer.Instance}}" />
+      </Grid>
       <TextBlock IsVisible="{Binding IsEmpty}" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
                  FontSize="18" Foreground="{DynamicResource MutedTextBrush}" Text="{Binding [Empty], Source={x:Static loc:Localizer.Instance}}" />
     </Panel>

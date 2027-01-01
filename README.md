@@ -15,6 +15,7 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - thins the points computed from the raw data to 5 mm, or to 3 mm for small things such as thin pipes
 - levels the floors and turns the walls parallel to the axes, automatically or from a clicked floor and wall
 - sets the origin by clicking: a point, or X, Y and Z separately from walls and the floor
+- shows a floor grid at round coordinates and a navigation cube for looking straight from any side
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres
 - writes one E57 with a scan and a panorama per station, or everything merged into one cloud
 
@@ -72,7 +73,7 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 |---|---|
 | `PointPrep.Core` | geometry, PCD and ROS bag readers, E57 writer, thinning, station alignment; no dependencies |
 | `PointPrep.Scanner` | scanner folder, raw data, camera model, colouring, panoramas (SkiaSharp) |
-| `PointPrep.Viewer` | 3D view with the crop box and point picking as an Avalonia control; knows nothing about scanners |
+| `PointPrep.Viewer` | 3D view with the crop box, point picking, floor grid and navigation cube as Avalonia controls; knows nothing about scanners |
 | `PointPrep.App` | desktop application (Avalonia) |
 | `PointPrep.Cli` | `pointprep` command |
 
