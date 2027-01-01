@@ -7,7 +7,7 @@ using PointPrep.Core.Registration;
 using PointPrep.Scanner;
 
 const string Usage = """
-    PointPrep - from a scanner project folder to a coloured E57 file
+    PointPrep - from a project folder of the Owl scanner to a coloured E57 file
 
     pointprep info <project folder>
     pointprep export <project folder> -o <file.e57> [options]

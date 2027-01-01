@@ -1,7 +1,9 @@
 # PointPrep
 
-Turns the project folder of a small station laser scanner into a clean, coloured **E57** file,
-without the vendor's desktop software. The result opens in Autodesk ReCap, CloudCompare and other point cloud programs.
+For the **Owl** station laser scanner (model code `JMK8`): turns its project folder into a clean, coloured **E57** file, without
+the vendor's desktop software. The result opens in Autodesk ReCap, CloudCompare and other point cloud programs.
+
+Projects of other scanners cannot be opened. This project is not affiliated with the manufacturer.
 
 ![A scanned flat cropped open from above, with a measured distance](docs/screenshot.png)
 
@@ -22,10 +24,10 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres
 - writes one E57 with a scan and a panorama per station, or everything merged into one cloud
 
-## Supported scanners
+## Supported scanner
 
-Tested with one device only: model code `JMK8` (sold as Owl). See [docs/scanner-format.md](docs/scanner-format.md).
-This project is not affiliated with the manufacturer.
+Only the Owl, model code `JMK8`, and tested with one device. The program reads the folder as this scanner writes it, see
+[docs/scanner-format.md](docs/scanner-format.md).
 
 ## Use
 
