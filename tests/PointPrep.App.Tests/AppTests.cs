@@ -15,6 +15,9 @@ namespace PointPrep.App.Tests;
 public class AppTests
 {
     [Fact]
+    public void Version_is_a_plain_number() => Assert.Matches(@"^\d+\.\d+\.\d+(-[a-z0-9.]+)?$", PointPrep.Core.Product.Version);
+
+    [Fact]
     public void Both_languages_have_the_same_texts()
     {
         var (fi, en) = (Localizer.Load(Localizer.Finnish), Localizer.Load(Localizer.English));

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using PointPrep.Core;
 using PointPrep.Core.Geometry;
 using PointPrep.Core.Registration;
 using PointPrep.Scanner;
@@ -10,6 +11,7 @@ const string Usage = """
 
     pointprep info <project folder>
     pointprep export <project folder> -o <file.e57> [options]
+    pointprep --version
 
     Options
       --scanner-points         the points as the scanner thinned them, not computed from the raw data
@@ -33,6 +35,7 @@ try
         ["info", var folder] => Info(folder),
         ["export", var folder, .. var rest] => Export(folder, rest),
         [] or ["-h" or "--help"] => Print(Usage, 0),
+        ["--version"] => Print($"pointprep {Product.Version}", 0),
         _ => throw new ArgumentException("Unknown command."),
     };
 }

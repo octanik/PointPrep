@@ -3,6 +3,7 @@
         xmlns:app="using:PointPrep.App"
         xmlns:loc="using:PointPrep.App.Localization"
         xmlns:viewer="using:PointPrep.Viewer"
+        xmlns:core="using:PointPrep.Core"
         x:Class="PointPrep.App.MainWindow"
         x:DataType="app:MainViewModel"
         Title="{Binding Title}" Width="1400" Height="860" MinWidth="820" MinHeight="560"
@@ -88,6 +89,7 @@
     <!-- Status -->
     <Border DockPanel.Dock="Bottom" MinHeight="30" Background="{DynamicResource HeaderBackground}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,0">
       <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="{x:Static core:Product.Version}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="14,0,0,0" />
         <ProgressBar DockPanel.Dock="Right" IsIndeterminate="{Binding IsBusy}" IsVisible="{Binding IsBusy}" Width="160" Foreground="{DynamicResource AccentLine}" />
         <Panel VerticalAlignment="Center">
           <TextBlock Text="{Binding Status}" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsError}" Foreground="{DynamicResource SecondaryTextBrush}" />

@@ -9,6 +9,8 @@
     <Authors>Casi Oy</Authors>
     <Copyright>© 2026 Casi Oy</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- Shown in the program and on the command line; a release is tagged v and this number. -->
     <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>
