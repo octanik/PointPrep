@@ -3,6 +3,8 @@
 Turns the project folder of a small station laser scanner into a clean, coloured **E57** file,
 without the vendor's desktop software. The result opens in Autodesk ReCap, CloudCompare and other point cloud programs.
 
+![A scanned flat cropped open from above, with a measured distance](docs/screenshot.png)
+
 What it does today, in a desktop application (Finnish and English) or on the command line:
 
 - reads the project folder as the scanner writes it: raw data, station placements, factory calibration and photos
