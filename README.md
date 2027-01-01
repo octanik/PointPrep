@@ -31,13 +31,15 @@ Only the Owl, model code `JMK8`, and tested with one device. The program reads t
 
 ## Use
 
-Requires the .NET 10 SDK.
+Windows: download the zip from [Releases](https://github.com/octanik/PointPrep/releases), unpack it and start `PointPrep.exe`.
+Nothing is installed.
+
+The program also works in macOS, where the shortcuts have Command instead of Ctrl, but there is no ready package for it yet.
+From the source it starts with the .NET 10 SDK:
 
 ```
 dotnet run --project src/PointPrep.App -c Release
 ```
-
-In macOS the shortcuts have Command instead of Ctrl. The program is made for macOS too, but has not been tried there yet.
 
 Open the project folder (Ctrl+O, or drop it on the window), straighten, set the origin, crop (R, Enter accepts) and export
 (Ctrl+E). Left drag orbits, right drag pans, the wheel zooms, F fits the view. Ctrl+Z undoes changes of orientation and origin,
@@ -96,7 +98,7 @@ serial numbers.
 ## Packages
 
 `packaging/windows.ps1` makes a zip with one program file that needs no .NET, and `packaging/macos.sh`, run in macOS, makes
-`PointPrep.app`. Both come to `out/`. They sign the program when they are given a certificate; see the beginning of each script.
+`PointPrep.app`. Both come to `out/`. They sign the program when they are told how; see the beginning of each script.
 The version is in `Directory.Build.props`.
 
 ## License
