@@ -33,6 +33,8 @@ Requires the .NET 10 SDK.
 dotnet run --project src/PointPrep.App -c Release
 ```
 
+In macOS the shortcuts have Command instead of Ctrl. The program is made for macOS too, but has not been tried there yet.
+
 Open the project folder (Ctrl+O, or drop it on the window), straighten, set the origin, crop (R, Enter accepts) and export
 (Ctrl+E). Left drag orbits, right drag pans, the wheel zooms, F fits the view. Ctrl+Z undoes changes of orientation and origin,
 Esc cancels a click command. The panoramas follow the stations and are never cropped.
@@ -87,6 +89,12 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 Tests use synthetic data only: `dotnet test PointPrep.slnx`. Never commit real scans; they contain photos and device
 serial numbers.
 
+## Packages
+
+`packaging/windows.ps1` makes a zip with one program file that needs no .NET, and `packaging/macos.sh`, run in macOS, makes
+`PointPrep.app`. Both come to `out/`. They sign the program when they are given a certificate; see the beginning of each script.
+The version is in `Directory.Build.props`.
+
 ## License
 
-MIT
+MIT. The licenses of the software it is made with are in [packaging/licenses](packaging/licenses/third-party.txt) and in the packages.

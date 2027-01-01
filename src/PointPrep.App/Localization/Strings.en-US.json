@@ -75,6 +75,7 @@
   "Origin.Point.Tip": "Origin at the clicked point (X, Y and Z)",
   "Origin.Axis.Tip": "Only this coordinate becomes zero at the click. On a wall, floor or other flat surface the plane of the whole surface is used.",
   "Undo": "Undo",
+  "Undo.Tip": "Ctrl+Z",
   "Pick.Floor": "Click a floor or another level surface. Esc cancels.",
   "Pick.Wall": "Click a wall. Esc cancels.",
   "Pick.Origin": "Click the point for the origin. Esc cancels.",

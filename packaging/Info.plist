@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>PointPrep</string>
+  <key>CFBundleDisplayName</key><string>PointPrep</string>
+  <key>CFBundleIdentifier</key><string>fi.casi.pointprep</string>
+  <key>CFBundleExecutable</key><string>PointPrep</string>
+  <key>CFBundleIconFile</key><string>PointPrep</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleVersion</key><string>VERSION</string>
+  <key>CFBundleShortVersionString</key><string>VERSION</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>fi</string></array>
+  <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Casi Oy</string>
+</dict>
+</plist>

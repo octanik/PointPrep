@@ -18,7 +18,11 @@ public sealed class Localizer : INotifyPropertyChanged
     public static Localizer Instance { get; } = new();
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string this[string key] => _strings.TryGetValue(key, out var text) ? text : $"[{key}]";
+    public string this[string key] => _strings.TryGetValue(key, out var text) ? ForSystem(text, OperatingSystem.IsMacOS()) : $"[{key}]";
+
+    /// <summary>Shortcuts are written as in Windows; in macOS they have the Command key.</summary>
+    public static string ForSystem(string text, bool mac) => mac ? text.Replace("Ctrl+", "⌘") : text;
+
     public string Format(string key, params object?[] arguments) => string.Format(Culture, this[key], arguments);
     public CultureInfo Culture => CultureInfo.GetCultureInfo(_language);
 

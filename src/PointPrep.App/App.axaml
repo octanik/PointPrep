@@ -1,7 +1,14 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:PointPrep.Core"
              x:Class="PointPrep.App.App"
-             RequestedThemeVariant="Dark">
+             Name="PointPrep" RequestedThemeVariant="Dark">
+  <NativeMenu.Menu>
+    <!-- Menu of the program in macOS, which adds Hide and Quit; without this it would offer to tell about Avalonia. -->
+    <NativeMenu>
+      <NativeMenuItem Header="{x:Static core:Product.Version}" IsEnabled="False" />
+    </NativeMenu>
+  </NativeMenu.Menu>
   <Application.Styles>
     <StyleInclude Source="avares://PointPrep/Themes/Theme.axaml" />
   </Application.Styles>

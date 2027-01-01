@@ -7,6 +7,8 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- From assets/icon.svg; icon-small.svg for 32 pixels and less. -->
+    <ApplicationIcon>Assets\PointPrep.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
@@ -20,6 +22,7 @@
     <ProjectReference Include="..\PointPrep.Viewer\PointPrep.Viewer.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets\PointPrep.ico" />
     <EmbeddedResource Include="Localization\Strings.fi-FI.json" LogicalName="Strings.fi-FI.json" WithCulture="false" />
     <EmbeddedResource Include="Localization\Strings.en-US.json" LogicalName="Strings.en-US.json" WithCulture="false" />
   </ItemGroup>

@@ -75,6 +75,7 @@
   "Origin.Point.Tip": "Origo klikattuun pisteeseen (X, Y ja Z)",
   "Origin.Axis.Tip": "Vain tämä koordinaatti nollaksi klikatussa kohdassa. Seinästä, lattiasta tai muusta tasosta käytetään koko pinnan tasoa.",
   "Undo": "Kumoa",
+  "Undo.Tip": "Ctrl+Z",
   "Pick.Floor": "Klikkaa lattiaa tai muuta vaakasuoraa pintaa. Esc peruu.",
   "Pick.Wall": "Klikkaa seinää. Esc peruu.",
   "Pick.Origin": "Klikkaa piste, johon origo tulee. Esc peruu.",

@@ -210,7 +210,9 @@ public partial class MainWindow : Window
     private async void OnShortcut(object? sender, KeyEventArgs e)
     {
         bool typing = FocusManager?.GetFocusedElement() is TextBox;
-        switch (e.Key, e.KeyModifiers)
+        // Command in macOS is what Control is elsewhere.
+        var modifiers = OperatingSystem.IsMacOS() && e.KeyModifiers == KeyModifiers.Meta ? KeyModifiers.Control : e.KeyModifiers;
+        switch (e.Key, modifiers)
         {
             case (Key.O, KeyModifiers.Control): e.Handled = true; await OpenAsync(); break;
             case (Key.E, KeyModifiers.Control): e.Handled = true; await ExportAsync(); break;
@@ -219,7 +221,8 @@ public partial class MainWindow : Window
                 if (!Vm.CancelFirstClick()) Vm.Pick = PickMode.None;
                 break;
             case (Key.M, KeyModifiers.None) when !typing: e.Handled = true; Vm.IsMeasuring = !Vm.IsMeasuring; break;
-            case (Key.Delete, KeyModifiers.None) when !typing: e.Handled = true; Vm.RemoveLastMeasurement(); break;
+            // The delete key of a Mac is Back.
+            case (Key.Delete or Key.Back, KeyModifiers.None) when !typing: e.Handled = true; Vm.RemoveLastMeasurement(); break;
             case (Key.Escape, KeyModifiers.None): e.Handled = View.CancelDrag() || View.Leave(); break;
             case (Key.I, KeyModifiers.None) when !typing: e.Handled = true; ToggleInside(); break;
             case (Key.Z, KeyModifiers.Control) when !typing: e.Handled = true; Vm.Undo(); break;

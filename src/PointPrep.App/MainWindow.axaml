@@ -6,7 +6,7 @@
         xmlns:core="using:PointPrep.Core"
         x:Class="PointPrep.App.MainWindow"
         x:DataType="app:MainViewModel"
-        Title="{Binding Title}" Width="1400" Height="860" MinWidth="820" MinHeight="560"
+        Title="{Binding Title}" Icon="/Assets/PointPrep.ico" Width="1400" Height="860" MinWidth="820" MinHeight="560"
         WindowDecorations="Full" ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44"
         Background="{DynamicResource AppBackground}" Foreground="{DynamicResource TextBrush}" FontSize="13">
   <Window.WindowDecorationsTheme>
@@ -172,7 +172,7 @@
           </Grid>
           <TextBlock Classes="muted" Margin="0,8,0,0" Text="{Binding FrameText}" />
           <Grid ColumnDefinitions="*,2*" Margin="-3,6,-3,0">
-            <Button Click="OnUndo" IsEnabled="{Binding CanUndo}" Content="{Binding [Undo], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="Ctrl+Z" />
+            <Button Click="OnUndo" IsEnabled="{Binding CanUndo}" Content="{Binding [Undo], Source={x:Static loc:Localizer.Instance}}" ToolTip.Tip="{Binding [Undo.Tip], Source={x:Static loc:Localizer.Instance}}" />
             <Button Grid.Column="1" Click="OnResetFrame" IsEnabled="{Binding IsFrameChanged}" Content="{Binding [Frame.Reset], Source={x:Static loc:Localizer.Instance}}" />
           </Grid>
 

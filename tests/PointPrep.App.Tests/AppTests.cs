@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using PointPrep.App.Localization;
 using PointPrep.Core.Geometry;
@@ -14,6 +15,27 @@ namespace PointPrep.App.Tests;
 /// <summary>One class: the language is global, and tests of one class do not run in parallel.</summary>
 public class AppTests
 {
+    [Fact]
+    public void Shortcuts_are_shown_with_the_keys_of_the_system()
+    {
+        Assert.Equal("⌘O: avaa", Localizer.ForSystem("Ctrl+O: avaa", mac: true));
+        Assert.Equal("Ctrl+O: avaa", Localizer.ForSystem("Ctrl+O: avaa", mac: false));
+    }
+
+    /// <summary>The package that is given to others must contain the licenses of what is in it.</summary>
+    [Fact]
+    public void Licenses_cover_every_package_of_the_program()
+    {
+        string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ThisFile())!, "..", ".."));
+        using var assets = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "src", "PointPrep.App", "obj", "project.assets.json")));
+        var packages = assets.RootElement.GetProperty("libraries").EnumerateObject()
+            .Where(l => l.Value.GetProperty("type").GetString() == "package").Select(l => l.Name.Split('/')[0]).ToList();
+        var covered = Regex.Matches(File.ReadAllText(Path.Combine(root, "packaging", "licenses", "third-party.txt")), @"^  ([\w.]+) +Copyright", RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.Contains("SkiaSharp", packages);
+        Assert.All(packages, p => Assert.Contains(covered, c => p == c || p.StartsWith(c + ".")));
+    }
+
     [Fact]
     public void Version_is_a_plain_number() => Assert.Matches(@"^\d+\.\d+\.\d+(-[a-z0-9.]+)?$", PointPrep.Core.Product.Version);
 
