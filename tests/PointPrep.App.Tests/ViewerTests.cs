@@ -201,6 +201,93 @@ public class ViewerTests
             .Select(l => (new Vector3(l[0], l[1], l[2]), new Vector3(l[6], l[7], l[8]), new Vector3(l[3], l[4], l[5]))).ToList();
     }
 
+    [Fact]
+    public void Inside_the_eye_stays_when_looking_around_and_leaving_restores_the_view()
+    {
+        var camera = Camera(true);
+        camera.LookFrom(new(1, -1, 1));
+        var outside = camera.ViewProjection(W, H);
+        var eye = new Vec3(0.2, 0.3, 1.5);
+        camera.Enter(eye);
+        Assert.False(camera.Orthographic);
+        Near(eye, camera.Eye);
+        Near(new(-Math.Sqrt(0.5), Math.Sqrt(0.5), 0), camera.Forward); // the same compass direction, on the level
+
+        // What was under the mouse stays under it.
+        var seen = eye + Forward(camera) * 2;
+        camera.Look(30, 20, H);
+        Near(eye, camera.Eye);
+        var (x, y) = camera.Project(seen, W, H)!.Value;
+        Assert.Equal((W / 2 + 30, H / 2 + 20), (x, y), (a, b) => Math.Abs(a.Item1 - b.Item1) < 0.5 && Math.Abs(a.Item2 - b.Item2) < 0.5);
+        camera.LookFrom(Vec3.Unit(2));
+        Near(eye, camera.Eye);
+
+        // Walking stays on the level, also when looking up; straight down forward is up on the screen.
+        camera.Walk(1, 0);
+        Near(eye + new Vec3(0, 1, 0), camera.Eye);
+        camera.Walk(0, 0.5);
+        Near(eye + new Vec3(0.5, 1, 0), camera.Eye);
+        camera.Approach(0.5);
+        Near(eye + new Vec3(0.5, 1, -0.5), camera.Eye);
+
+        camera.Enter(Vec3.Zero); // to another station
+        camera.Leave();
+        Assert.True(camera.Orthographic);
+        Assert.Equal(outside, camera.ViewProjection(W, H));
+        camera.Leave();
+        Assert.Equal(outside, camera.ViewProjection(W, H));
+
+        static void Near(Vec3 expected, Vector3 actual) => Assert.True((expected - OrbitCamera.ToVec3(actual)).Length < 1e-5, $"{expected} {actual}");
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Inside_the_view_turns_with_the_scene(bool down)
+    {
+        var camera = Camera(false);
+        camera.Enter(new(0.2, 0.3, 1.5));
+        if (down) camera.LookFrom(Vec3.Unit(2));
+        var p = camera.Eye + camera.Forward * 2 + new Vector3(0.3f, 0.2f, 0.1f);
+        var before = camera.Project(OrbitCamera.ToVec3(p), W, H)!.Value;
+        var change = PointPrep.Core.Registration.Straightener.Turn(90) with { T = new(3, -2, 1) };
+        camera.Follow(change);
+        var after = camera.Project(change.Apply(OrbitCamera.ToVec3(p)), W, H)!.Value;
+        Assert.Equal(before.X, after.X, 0.1);
+        Assert.Equal(before.Y, after.Y, 0.1);
+    }
+
+    [Theory, InlineData(0, 0, 1), InlineData(1, -1, 0.2), InlineData(-0.1, 0.05, 1)]
+    public void Inside_the_gaze_follows_a_tilt_and_its_undo(double x, double y, double z)
+    {
+        var camera = Camera(false);
+        camera.Enter(new(0.2, 0.3, 1.5));
+        camera.LookFrom(new(x, y, z));
+        var (eye, gaze) = (OrbitCamera.ToVec3(camera.Eye), Forward(camera));
+        var tilt = RigidTransform.FromRotationVector(new(0, 10 * Math.PI / 180, 0), new(1, 2, 3));
+        camera.Follow(tilt);
+        Assert.True((Forward(camera) - tilt.Rotate(gaze)).Length < 1e-4);
+        Assert.True((OrbitCamera.ToVec3(camera.Eye) - tilt.Apply(eye)).Length < 1e-4);
+        camera.Follow(tilt.Inverse());
+        Assert.True((Forward(camera) - gaze).Length < 1e-4);
+        Assert.True((OrbitCamera.ToVec3(camera.Eye) - eye).Length < 1e-4);
+    }
+
+    [Fact]
+    public void Point_drawn_large_hides_what_is_behind_it()
+    {
+        var camera = Camera(false);
+        camera.Enter(Vec3.Zero);
+        camera.LookFrom(-Vec3.Unit(1)); // towards +Y
+        // A near point 3.5 pixels beside the middle and a far one in the middle.
+        double perMetre = camera.PixelsPerMetre(H);
+        var cloud = new PointCloud([(float)(3.5 / perMetre), 1, 0, 0, 4, 0], new float[2]);
+        int Pick(double growth, double largest, double size = 2) => PointPicker.Pick(cloud, camera.ViewProjection(W, H), W, H, W / 2, H / 2, null, size, growth, largest);
+        Assert.Equal(1, Pick(0, 0));
+        Assert.Equal(0, Pick(7.5, 8));
+        Assert.Equal(1, Pick(7.5, 6)); // not drawn that large
+        Assert.Equal(0, Pick(0, 0, 8)); // all points are large
+        Assert.Equal(1, Pick(0, 0, 6));
+    }
+
     private static ViewRay RayTo(OrbitCamera camera, Vec3 p)
     {
         var (x, y) = camera.Project(p, W, H)!.Value;

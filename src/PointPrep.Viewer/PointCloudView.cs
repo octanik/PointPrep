@@ -16,7 +16,7 @@ namespace PointPrep.Viewer;
 /// Point cloud view: left drag orbits, right or middle drag pans, the wheel zooms. A crop box hides the points outside it in
 /// the vertex shader, so dragging a grip is immediate however large the cloud is.
 /// </summary>
-public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
+public sealed partial class PointCloudView : OpenGlControlBase, ICustomHitTest
 {
     private const double GripSize = 11, GripHit = 13, DragThreshold = 4;
     internal static readonly Vector3[] AxisColors = [new(1, 0.4f, 0.35f), new(0.2f, 0.85f, 0.54f), new(0.43f, 0.66f, 1)];
@@ -31,7 +31,11 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     private Box3 _bounds;
     private bool _fitPending;
 
-    public PointCloudView() => Focusable = true; // a click ends the editing of a text field
+    public PointCloudView()
+    {
+        Focusable = true; // a click ends the editing of a text field
+        LostFocus += (_, _) => StopWalking(); // the keys belong to something else now
+    }
 
     // OpenGlControlBase draws nothing that Avalonia could hit, so without this the mouse goes through the view.
     bool ICustomHitTest.HitTest(Point point) => new Rect(Bounds.Size).Contains(point);
@@ -141,6 +145,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         set { _pointSize = value; RequestNextFrameRendering(); }
     }
 
+    /// <summary>Has no effect inside the cloud, where the view is always in perspective.</summary>
     public bool Orthographic
     {
         get => _camera.Orthographic;
@@ -155,12 +160,14 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         RequestNextFrameRendering();
     }
 
-    /// <summary>Fits the visible part, that is the crop box or the whole cloud.</summary>
+    /// <summary>Fits the visible part, that is the crop box or the whole cloud, seen from outside.</summary>
     public void Fit()
     {
+        Leave();
         // The size is not known before the first layout: the first frame does it then.
         _fitPending = Bounds.Width < 1 || Bounds.Height < 1;
         if (!_fitPending) _camera.Fit(_crop ?? _bounds, Bounds.Width, Bounds.Height);
+        RefreshHover();
         RequestNextFrameRendering();
     }
 
@@ -214,6 +221,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
             _beforeDrag = _crop!.Value;
             _drag = new BoxDrag(_beforeDrag, grip, RayAt(_down), new(_camera.Forward.X, _camera.Forward.Y, _camera.Forward.Z));
             _gripReleased = false;
+            StopWalking(); // the grip follows the mouse from here
             RequestNextFrameRendering();
         }
     }
@@ -234,8 +242,10 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         else if (e.Pointer.Captured == this && (buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed))
         {
             if (!_orbiting && Point.Distance(p, _down) <= DragThreshold) return;
+            if (!_orbiting) ClearHover();
             _orbiting = true;
-            if (buttons.IsLeftButtonPressed) _camera.Orbit(dx, dy);
+            if (buttons.IsLeftButtonPressed && Inside) _camera.Look(dx, dy, Bounds.Height);
+            else if (buttons.IsLeftButtonPressed) _camera.Orbit(dx, dy);
             else _camera.Pan(dx, dy, Bounds.Height);
             RequestNextFrameRendering();
         }
@@ -253,10 +263,11 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         base.OnPointerReleased(e);
         if (e.Pointer.Captured != this) return; // pressed somewhere else
         e.Pointer.Capture(null);
+        if (_orbiting) RefreshHover();
         if (_picking && !_orbiting && e.InitialPressMouseButton == MouseButton.Left && _cloud is { } cloud)
         {
             var p = e.GetPosition(this);
-            if (PointPicker.Pick(cloud, _camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, p.X, p.Y, _crop) is >= 0 and var i)
+            if (PointPicker.Pick(cloud, _camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, p.X, p.Y, _crop, _pointSize, PointGrowth, LargestPoint) is >= 0 and var i)
                 PointPicked?.Invoke(i);
             return;
         }
@@ -275,8 +286,10 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        _camera.Zoom(e.Delta.Y);
+        if (Inside) _camera.Approach(WheelStep * e.Delta.Y);
+        else _camera.Zoom(e.Delta.Y);
         e.Handled = true;
+        RefreshHover();
         RequestNextFrameRendering();
     }
 
@@ -287,6 +300,18 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        ClearHover();
+    }
+
+    /// <summary>The view has changed under a mouse that stays where it is.</summary>
+    private void RefreshHover()
+    {
+        ClearHover();
+        if (_picking && IsPointerOver) HoverPoint(_last);
+    }
+
+    private void ClearHover()
+    {
         _hoverRequest = null;
         _hoverVersion++;
         if (_hoverPoint < 0) return;
@@ -309,8 +334,8 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         {
             _hoverRequest = null;
             int version = _hoverVersion;
-            var (matrix, w, h, crop) = (_camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, _crop);
-            int i = await Task.Run(() => PointPicker.Pick(cloud, matrix, w, h, at.X, at.Y, crop));
+            var (matrix, w, h, crop, size, growth) = (_camera.ViewProjection(Bounds.Width, Bounds.Height), Bounds.Width, Bounds.Height, _crop, _pointSize, PointGrowth);
+            int i = await Task.Run(() => PointPicker.Pick(cloud, matrix, w, h, at.X, at.Y, crop, size, growth, LargestPoint));
             if (!_picking || cloud != _cloud || version != _hoverVersion || i == _hoverPoint) continue;
             _hoverPoint = i;
             PointHovered?.Invoke(i);
@@ -325,7 +350,7 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
     private float[] _grid = FloorGrid.Build(null, default);
     private bool _positionsDirty, _colorsDirty, _gridDirty;
     private int _program, _positionBuffer, _colorBuffer, _gridBuffer, _overlayBuffer, _vertexArray, _pointCount;
-    private int _uMatrix, _uSize, _uAlpha, _uClip, _uClipMin, _uClipMax;
+    private int _uMatrix, _uSize, _uGrowth, _uLargest, _uAlpha, _uClip, _uClipMin, _uClipMax;
     // Not in Avalonia's GlInterface.
     private unsafe delegate* unmanaged[Stdcall]<int, int, int, void> _drawArrays;
     private unsafe delegate* unmanaged[Stdcall]<int, int, void> _blendFunc;
@@ -337,13 +362,15 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         ATTRIBUTE vec3 aColor;
         uniform mat4 uMatrix;
         uniform float uSize;
+        uniform float uGrowth;
+        uniform float uLargest;
         uniform float uClip;
         uniform vec3 uClipMin;
         uniform vec3 uClipMax;
         VARYING vec3 vColor;
         void main() {
             gl_Position = uMatrix * vec4(aPosition, 1.0);
-            gl_PointSize = uSize;
+            gl_PointSize = max(uSize, min(uGrowth / max(gl_Position.w, 0.001), uLargest));
             vColor = aColor;
             // Outside the box: beyond the far plane, so the point is clipped away.
             if (uClip > 0.5 && (any(lessThan(aPosition, uClipMin)) || any(greaterThan(aPosition, uClipMax))))
@@ -394,6 +421,8 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         gl.DeleteShader(fragment);
         _uMatrix = gl.GetUniformLocationString(_program, "uMatrix");
         _uSize = gl.GetUniformLocationString(_program, "uSize");
+        _uGrowth = gl.GetUniformLocationString(_program, "uGrowth");
+        _uLargest = gl.GetUniformLocationString(_program, "uLargest");
         _uAlpha = gl.GetUniformLocationString(_program, "uAlpha");
         _uClip = gl.GetUniformLocationString(_program, "uClip");
         _uClipMin = gl.GetUniformLocationString(_program, "uClipMin");
@@ -464,6 +493,8 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         if (_pointCount == 0) return;
 
         gl.Uniform1f(_uSize, (float)(_pointSize * scaling));
+        gl.Uniform1f(_uGrowth, (float)(PointGrowth * scaling));
+        gl.Uniform1f(_uLargest, (float)(LargestPoint * scaling));
         gl.Uniform1f(_uClip, _crop != null ? 1 : 0);
         if (_crop is { } c)
         {
@@ -478,8 +509,10 @@ public sealed class PointCloudView : OpenGlControlBase, ICustomHitTest
         _drawArrays(GL_POINTS, 0, _pointCount);
 
         gl.Uniform1f(_uClip, 0);
+        gl.Uniform1f(_uGrowth, 0);
         BeginOverlay(gl);
-        DrawAxes(gl);
+        // The origin is often at a scanner: there the arrows would be in the eye of the viewer.
+        if (!Inside || Eye.Length > 0.5) DrawAxes(gl);
         if (_cropEditable && !_picking && _crop is { } box) DrawBox(gl, box, scaling);
         if (_picking && _hoverPoint >= 0 && _cloud is { } cloud) DrawSquares(gl, [(cloud[_hoverPoint], HoverColor)], scaling);
         _disable(GL_BLEND);

@@ -19,7 +19,13 @@ public partial class MainWindow : Window
         View.CropDragged += (box, finished) => Vm.DragCrop(box, finished);
         View.PointPicked += i => { Vm.Picked(i); ShowPreview(-1); };
         View.PointHovered += ShowPreview;
-        Measures.View = Cube.View = Axes.View = View;
+        Measures.View = Cube.View = Axes.View = Markers.View = View;
+        View.InsideChanged += () =>
+        {
+            InsideButton.IsChecked = View.Inside;
+            Ortho.IsEnabled = !View.Inside;
+            Vm.ShowInsideHelp(View.Inside);
+        };
         ShowGrid.IsChecked = View.ShowGrid = AppSettings.Load().ShowGrid;
         ShowGrid.IsCheckedChanged += (_, _) =>
         {
@@ -40,6 +46,8 @@ public partial class MainWindow : Window
         });
         // Before the controls: a focused button would take Enter, a number field would take the letters.
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => View.WalkKey(e.Key, down: false), RoutingStrategies.Tunnel, handledEventsToo: true);
+        Deactivated += (_, _) => View.StopWalking();
         MakeRoomForWindowButtons();
     }
 
@@ -76,7 +84,10 @@ public partial class MainWindow : Window
             View.Crop = Vm.CropBox;
             View.CropEditable = Vm.IsCropEditing && Vm.IsIdle;
         }
+        if (e.PropertyName is null or nameof(MainViewModel.Frame)) Markers.Places = Vm.Scanners;
         if (e.PropertyName is null or nameof(MainViewModel.Pick)) { View.Picking = Vm.Pick != PickMode.None; ShowPreview(-1); }
+        // A click belongs to the command that is on, or to the grips of the box.
+        Markers.IsVisible = Vm.IsIdle && Vm.Pick == PickMode.None && !Vm.IsCropEditing;
         if (e.PropertyName is null or nameof(MainViewModel.Measurements))
             Measures.Marks = Vm.Measurements.Select(Mark).ToList();
         if (e.PropertyName is null or nameof(MainViewModel.FirstClick)) Measures.Start = Vm.FirstClick;
@@ -113,8 +124,9 @@ public partial class MainWindow : Window
     {
         int source = Vm.SourceIndex;
         AppSettings.Update(s => s with { DensePoints = source == 1, ScannerPoints = source == 2 });
-        if (Vm.NeedsReload && await Vm.ReloadAsync())
-            View.SetCloud(Vm.Cloud!, Vm.Colors(), keepView: true);
+        if (!Vm.NeedsReload || !await Vm.ReloadAsync()) return;
+        View.PointSpacing = Vm.Scan!.Project.Spacing;
+        View.SetCloud(Vm.Cloud!, Vm.Colors(), keepView: true);
     }
 
     public async Task OpenFolderAsync(string folder)
@@ -123,6 +135,7 @@ public partial class MainWindow : Window
         // The user may well point at 'filtered' or 'Station1' inside the project.
         if (!ScanProject.IsProject(folder) && Path.GetDirectoryName(folder) is { } parent && ScanProject.IsProject(parent)) folder = parent;
         if (!await Vm.OpenAsync(folder)) return;
+        View.PointSpacing = Vm.Scan!.Project.Spacing;
         View.SetCloud(Vm.Cloud!, Vm.Colors());
         AppSettings.Update(s => s with { ScanFolder = Path.GetDirectoryName(folder) });
     }
@@ -136,6 +149,18 @@ public partial class MainWindow : Window
     private void OnUndo(object? sender, RoutedEventArgs e) => Vm.Undo();
     private void OnResetFrame(object? sender, RoutedEventArgs e) => Vm.ResetFrame();
     private void OnFit(object? sender, RoutedEventArgs e) => View.Fit();
+    private void OnInside(object? sender, RoutedEventArgs e)
+    {
+        ToggleInside();
+        InsideButton.IsChecked = View.Inside; // the click has changed it already
+    }
+
+    private void ToggleInside()
+    {
+        if (View.Leave() || !Vm.CanExport) return;
+        View.Enter(Vm.Scanners.MinBy(s => (s.Place - View.Target).Length).Place);
+    }
+
     private void OnOrtho(object? sender, RoutedEventArgs e) => View.Orthographic = Ortho.IsChecked == true;
 
     private void OnLanguage(object? sender, RoutedEventArgs e)
@@ -188,13 +213,18 @@ public partial class MainWindow : Window
                 break;
             case (Key.M, KeyModifiers.None) when !typing: e.Handled = true; Vm.IsMeasuring = !Vm.IsMeasuring; break;
             case (Key.Delete, KeyModifiers.None) when !typing: e.Handled = true; Vm.RemoveLastMeasurement(); break;
-            case (Key.Escape, KeyModifiers.None): e.Handled = View.CancelDrag(); break;
+            case (Key.Escape, KeyModifiers.None): e.Handled = View.CancelDrag() || View.Leave(); break;
+            case (Key.I, KeyModifiers.None) when !typing: e.Handled = true; ToggleInside(); break;
             case (Key.Z, KeyModifiers.Control) when !typing: e.Handled = true; Vm.Undo(); break;
             // Enter in a number field belongs to the field.
             case (Key.Enter, KeyModifiers.None) when !typing && Vm.IsCropEditing: e.Handled = true; Vm.AcceptCrop(); break;
             case (Key.R, KeyModifiers.None) when !typing: e.Handled = true; Vm.ToggleCrop(); break;
             case (Key.F, KeyModifiers.None) when !typing: e.Handled = true; View.Fit(); break;
-            case (Key.O, KeyModifiers.None) when !typing: e.Handled = true; Ortho.IsChecked = Ortho.IsChecked != true; break;
+            case (Key.O, KeyModifiers.None) when !typing: e.Handled = true; if (Ortho.IsEnabled) Ortho.IsChecked = Ortho.IsChecked != true; break;
+            // The arrow keys also work lists and sliders.
+            case (_, KeyModifiers.None) when !typing && (View.IsFocused || e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right)):
+                e.Handled = View.WalkKey(e.Key, down: true);
+                break;
         }
     }
 

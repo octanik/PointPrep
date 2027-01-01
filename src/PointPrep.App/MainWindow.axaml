@@ -221,6 +221,7 @@
     <Panel>
       <viewer:PointCloudView x:Name="View" />
       <viewer:MeasureOverlay x:Name="Measures" />
+      <viewer:StationMarkers x:Name="Markers" ToolTip.Tip="{Binding [Inside.Marker.Tip], Source={x:Static loc:Localizer.Instance}}" />
       <!-- View: in a narrow window the buttons go on two rows beside the cube. -->
       <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top">
         <Border Classes="card" IsVisible="{Binding HasScan}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="3">
@@ -231,6 +232,12 @@
                 <TextBlock Text="{Binding [View.Fit], Source={x:Static loc:Localizer.Instance}}" />
               </StackPanel>
             </Button>
+            <ToggleButton x:Name="InsideButton" Classes="ghost" Click="OnInside" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{Binding [Inside.Tip], Source={x:Static loc:Localizer.Instance}}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon" Data="{StaticResource IconInside}" />
+                <TextBlock Text="{Binding [Inside], Source={x:Static loc:Localizer.Instance}}" />
+              </StackPanel>
+            </ToggleButton>
             <Border Classes="separator" Margin="3,0" />
             <ToggleButton x:Name="Ortho" Classes="ghost" IsCheckedChanged="OnOrtho" Content="{Binding [View.Ortho], Source={x:Static loc:Localizer.Instance}}"
                           ToolTip.Tip="{Binding [View.Ortho.Tip], Source={x:Static loc:Localizer.Instance}}" />

@@ -1,5 +1,6 @@
 using PointPrep.Core.Geometry;
 using PointPrep.Core.Measuring;
+using PointPrep.Viewer;
 
 namespace PointPrep.App;
 
@@ -150,5 +151,17 @@ public sealed partial class MainViewModel
         int s = 0;
         for (int end = stations[0].Cloud.Count; index >= end && s < stations.Count - 1; end += stations[s].Cloud.Count) s++;
         return Frame.Apply(Scan.Placements[s].T);
+    }
+
+    // ---------------- Inside ----------------
+
+    /// <summary>The scanners in the user's frame: places inside the building to look around from.</summary>
+    public IReadOnlyList<Standpoint> Scanners => Scan?.Project.Stations.Select((s, i) => new Standpoint(s.Number, Frame.Apply(Scan.Placements[i].T))).ToList() ?? [];
+
+    /// <summary>Tells how to move inside the cloud; on leaving the text goes away unless something else was said since. A command that is on keeps its own.</summary>
+    public void ShowInsideHelp(bool inside)
+    {
+        if (inside && _pick == PickMode.None) SetStatus("Status.Inside");
+        else if (!inside && _status.Key == "Status.Inside") SetStatus("Status.Ready");
     }
 }

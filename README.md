@@ -16,6 +16,7 @@ What it does today, in a desktop application (Finnish and English) or on the com
 - levels the floors and turns the walls parallel to the axes, automatically or from a clicked floor and wall
 - sets the origin by clicking: a point, or X, Y and Z separately from walls and the floor
 - shows a floor grid at round coordinates and a navigation cube for looking straight from any side, and the directions of the axes
+- shows the rooms from inside: a click on the number of a station goes there to look around and walk
 - crops the cloud with a box whose sides are dragged in the 3D view or typed in millimetres
 - writes one E57 with a scan and a panorama per station, or everything merged into one cloud
 
@@ -35,6 +36,10 @@ dotnet run --project src/PointPrep.App -c Release
 Open the project folder (Ctrl+O, or drop it on the window), straighten, set the origin, crop (R, Enter accepts) and export
 (Ctrl+E). Left drag orbits, right drag pans, the wheel zooms, F fits the view. Ctrl+Z undoes changes of orientation and origin,
 Esc cancels a click command. The panoramas follow the stations and are never cropped.
+
+To see past the ceiling and the walls, click the number of a station in the view, or press I for the nearest one. Inside, left drag
+looks around, the wheel goes forwards and back, W A S D or the arrow keys walk, and the other numbers lead to the other stations.
+Measuring and the other click commands work there too. Esc goes back out.
 
 The origin stays where it is when the cloud is turned, so orientation and origin can be set in any order. A click on a flat
 surface uses the plane of the whole surface around it (up to 2 m), not the noise of one point.
@@ -73,7 +78,7 @@ decap.exe --importWithLicense <output folder> <project name> --e57EnableImageImp
 |---|---|
 | `PointPrep.Core` | geometry, PCD and ROS bag readers, E57 writer, thinning, station alignment; no dependencies |
 | `PointPrep.Scanner` | scanner folder, raw data, camera model, colouring, panoramas (SkiaSharp) |
-| `PointPrep.Viewer` | 3D view with the crop box, point picking, floor grid, navigation cube and axis arrows as Avalonia controls; knows nothing about scanners |
+| `PointPrep.Viewer` | 3D view with the crop box, point picking, floor grid, navigation cube, axis arrows and station markers as Avalonia controls; knows nothing about scanners |
 | `PointPrep.App` | desktop application (Avalonia) |
 | `PointPrep.Cli` | `pointprep` command |
 

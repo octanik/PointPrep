@@ -15,11 +15,16 @@ public static class PointPicker
     /// The point nearest to the viewer under the mouse, or -1. Points outside <paramref name="crop"/> are not visible and are
     /// not picked either.
     /// </summary>
-    public static int Pick(PointCloud cloud, Matrix4x4 viewProjection, double width, double height, double x, double y, Box3? crop)
+    /// <param name="size">Pixels: a point covers what is behind it as it does on the screen.</param>
+    /// <param name="growth">Size in pixels of a point at a distance of one metre when near points are drawn larger.</param>
+    /// <param name="largest">Pixels; the points grow no larger than this.</param>
+    public static int Pick(PointCloud cloud, Matrix4x4 viewProjection, double width, double height, double x, double y, Box3? crop,
+                           double size = 0, double growth = 0, double largest = 0)
     {
         var xyz = cloud.Xyz;
         // Compared in clip space, so most of the points need no division.
         float cx = (float)(2 * x / width - 1), cy = (float)(1 - 2 * y / height), kx = (float)(width / 2), ky = (float)(height / 2);
+        float least = (float)(size / 2), half = (float)(growth / 2), most = (float)(largest / 2);
         var best = Empty();
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, Math.Max(1, cloud.Count)), Empty, (range, _, local) =>
         {
@@ -29,11 +34,12 @@ public static class PointPicker
                 var v = Vector4.Transform(new Vector4(px, py, pz, 1), viewProjection);
                 if (v.W <= 0) continue;
                 float dx = (v.X - cx * v.W) * kx, dy = (v.Y - cy * v.W) * ky, d2 = dx * dx + dy * dy, w2 = v.W * v.W;
-                if (d2 > Radii[^1] * Radii[^1] * w2) continue;
+                bool covers = Math.Max(Math.Abs(dx), Math.Abs(dy)) < Math.Max(least * v.W, Math.Min(half, most * v.W)); // as in the shader
+                if (!covers && d2 > Radii[^1] * Radii[^1] * w2) continue;
                 float depth = v.Z / v.W;
-                if (depth > 1 || crop is { } box && !box.Contains(px, py, pz)) continue;
+                if (depth is < -1 or > 1 || crop is { } box && !box.Contains(px, py, pz)) continue;
                 int ring = 0;
-                while (d2 > Radii[ring] * Radii[ring] * w2) ring++;
+                while (!covers && d2 > Radii[ring] * Radii[ring] * w2) ring++;
                 if (depth < local[ring].Depth) local[ring] = (i, depth);
             }
             return local;

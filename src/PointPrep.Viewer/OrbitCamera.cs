@@ -9,15 +9,19 @@ public readonly record struct ViewRay(Vec3 Origin, Vec3 Direction);
 /// <summary>
 /// Orbit camera, Z up. In the orthographic projection the visible height equals that of the perspective projection at the
 /// target, so switching does not jump and zooming works the same way. Screen coordinates start at the top left corner.
+/// Inside the cloud the eye stays where it is when the view turns, and the target goes around it.
 /// </summary>
 public sealed class OrbitCamera
 {
-    private const float HalfFov = MathF.PI / 8;
+    private const float InsideDistance = 3;
+    /// <summary>A wider view inside: more than one wall of a room fits in it.</summary>
+    private float HalfFov => Inside ? MathF.PI / 6 : MathF.PI / 8;
 
     public Vector3 Target;
     public float Distance = 5;
     public float Yaw = -0.8f, Pitch = 0.6f;
-    public bool Orthographic;
+    /// <summary>Never inside, but remembered for the view from outside.</summary>
+    public bool Orthographic { get => field && !Inside; set; }
     /// <summary>Half the diagonal of the scene: depth range of the orthographic projection.</summary>
     public float SceneRadius = 10;
 
@@ -74,6 +78,48 @@ public sealed class OrbitCamera
         (double, double) Screen(Vector4 v) => ((v.X / v.W * 0.5 + 0.5) * width, (0.5 - v.Y / v.W * 0.5) * height);
     }
 
+    // ---------------- Inside ----------------
+
+    public bool Inside { get; private set; }
+    private (Vector3 Target, float Distance, float Yaw, float Pitch) _outside;
+
+    /// <summary>Stands in the given place. From outside the view is levelled and keeps its compass direction.</summary>
+    public void Enter(Vec3 eye)
+    {
+        if (!Inside) (_outside, Inside, Distance, Pitch) = ((Target, Distance, Yaw, Pitch), true, InsideDistance, 0);
+        StandAt(ToVector3(eye));
+    }
+
+    /// <summary>Back to the view from outside.</summary>
+    public void Leave()
+    {
+        if (Inside) (Inside, (Target, Distance, Yaw, Pitch)) = (false, _outside);
+    }
+
+    private void StandAt(Vector3 eye) => Target = eye - Distance * TowardViewer;
+
+    /// <summary>Turns the head: what was under the mouse stays there.</summary>
+    public void Look(double dx, double dy, double height)
+    {
+        var eye = Eye;
+        float perPixel = 1 / (float)PixelsPerMetre(height);
+        Yaw += (float)dx * perPixel;
+        Pitch = Math.Clamp(Pitch - (float)dy * perPixel, -MathF.PI / 2, MathF.PI / 2);
+        StandAt(eye);
+    }
+
+    /// <summary>In metres on the level, also when the viewer looks up or down.</summary>
+    public void Walk(double forward, double right) =>
+        Target += new Vector3(-MathF.Cos(Yaw), -MathF.Sin(Yaw), 0) * (float)forward + Right * (float)right;
+
+    /// <summary>In metres towards what is in the middle of the view.</summary>
+    public void Approach(double metres) => Target += Forward * (float)metres;
+
+    /// <summary>Size on the screen of a metre that is a metre away, in perspective.</summary>
+    public double PixelsPerMetre(double height) => Math.Max(1, height) / (2 * MathF.Tan(HalfFov));
+
+    // ---------------- Moving ----------------
+
     public void Orbit(double dx, double dy)
     {
         Yaw -= (float)dx * 0.008f;
@@ -88,13 +134,31 @@ public sealed class OrbitCamera
     /// <summary>Straight down: the front (−Y) is at the bottom of the screen.</summary>
     public void LookFrom(Vec3 towardViewer)
     {
+        var eye = Eye;
         double horizontal = Math.Sqrt(towardViewer.X * towardViewer.X + towardViewer.Y * towardViewer.Y);
         Pitch = (float)Math.Atan2(towardViewer.Z, horizontal);
         Yaw = horizontal < 1e-6 ? -MathF.PI / 2 : (float)Math.Atan2(towardViewer.Y, towardViewer.X);
+        if (Inside) StandAt(eye);
     }
 
-    /// <summary>The scene was moved: the same spot stays in the middle of the view.</summary>
-    public void Follow(RigidTransform change) => Target = ToVector3(change.Apply(ToVec3(Target)));
+    /// <summary>The scene was moved: the same spot stays in the middle of the view. Inside the viewer also turns with the scene.</summary>
+    public void Follow(RigidTransform change)
+    {
+        if (!Inside)
+        {
+            Target = Moved(Target);
+            return;
+        }
+        _outside.Target = Moved(_outside.Target);
+        var eye = Moved(Eye);
+        // The gaze follows exactly, and up stays up. Straight down has no compass direction: there it comes from what is to the right.
+        Vec3 right = change.Rotate(ToVec3(Right)), toward = change.Rotate(ToVec3(TowardViewer));
+        double level = Math.Sqrt(toward.X * toward.X + toward.Y * toward.Y);
+        (Yaw, Pitch) = ((float)(level < 1e-3 ? Math.Atan2(-right.X, right.Y) : Math.Atan2(toward.Y, toward.X)), (float)Math.Atan2(toward.Z, level));
+        StandAt(eye);
+
+        Vector3 Moved(Vector3 p) => ToVector3(change.Apply(ToVec3(p)));
+    }
 
     public void Fit(Box3 box, double width, double height)
     {
@@ -105,5 +169,5 @@ public sealed class OrbitCamera
     }
 
     public static Vector3 ToVector3(Vec3 v) => new((float)v.X, (float)v.Y, (float)v.Z);
-    private static Vec3 ToVec3(Vector3 v) => new(v.X, v.Y, v.Z);
+    public static Vec3 ToVec3(Vector3 v) => new(v.X, v.Y, v.Z);
 }
